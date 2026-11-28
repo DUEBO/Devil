@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 게임 방만 읽고 쓸 수 있어요. 앱을 연 폰(익명 로그인)만 허용해요.
+    match /rooms/{path=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

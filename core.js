@@ -1,0 +1,515 @@
+(() => {
+'use strict';
+const H = window.HUB = { games: [], byId: {} };
+H.register = d => { H.games.push(d); H.byId[d.id] = d; };
+H.SECTIONS = [['main','메인매치'],['prison','감옥동'],['exile','유배지'],['final','결승전']];
+H.CAT = { duel:'대결', speed:'속도전', variant:'변형', bonus:'번외' };
+
+const ls = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+H.ls = ls;
+
+// ---------- DOM helpers ----------
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  if(attrs) for(const k in attrs){
+    const v = attrs[k]; if(v == null || v === false) continue;
+    if(k === 'class') el.className = v;
+    else if(k === 'text') el.textContent = v;
+    else if(k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if(k.slice(0,2) === 'on') el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for(const c of kids.flat(Infinity)){ if(c == null || c === false) continue; el.append(c instanceof Node ? c : document.createTextNode(String(c))); }
+  return el;
+}
+function S(tag, attrs, ...kids){
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  if(attrs) for(const k in attrs){ const v = attrs[k]; if(v == null) continue; if(k.slice(0,2) === 'on') el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
+  for(const c of kids.flat(Infinity)){ if(c == null) continue; el.append(c instanceof Node ? c : document.createTextNode(String(c))); }
+  return el;
+}
+H.h = h; H.S = S;
+H.css = (id, text) => { if(document.getElementById('css-'+id)) return; document.head.append(h('style',{id:'css-'+id}, text)); };
+H.fmt = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms/1000); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
+H.timer = deadline => h('span', {class:'timer', 'data-deadline': String(deadline)}, H.fmt(deadline - H.now()));
+H.btn = (label, onclick, cls = '', disabled = false) => h('button', {type:'button', class:'btn ' + cls, onclick, disabled}, label);
+H.panel = (...kids) => h('div', {class:'panel'}, ...kids);
+H.pill = (text, on) => h('span', {class:'pill' + (on ? ' on' : '')}, text);
+H.row = (...kids) => h('div', {class:'row'}, ...kids);
+H.note = (text) => h('p', {class:'muted small'}, text);
+H.svgXY = (svg, e, W, Hh) => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * Hh]; };
+H.sum = a => a.reduce((x, y) => x + y, 0);
+H.isNum = v => typeof v === 'number' && isFinite(v);
+H.isInt = v => Number.isInteger(v);
+H.other = s => s === 'A' ? 'B' : 'A';
+// Shared clock: the host's phone time (the guest adds its measured offset).
+H.now = () => Date.now() + (S0.role === 'B' ? S0.offset : 0);
+
+// ---------- seeded random ----------
+function hashStr(s){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for(let i = 0; i < s.length; i++){ const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h1 ^ h2) >>> 0;
+}
+H.makeRng = seedStr => {
+  let a = hashStr(seedStr);
+  const next = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const r = {
+    next,
+    int: n => Math.floor(next() * n),
+    range: (lo, hi) => lo + Math.floor(next() * (hi - lo + 1)),
+    pick: arr => arr[Math.floor(next() * arr.length)],
+    shuffle: arr => { const b = [...arr]; for(let i = b.length - 1; i > 0; i--){ const j = Math.floor(next() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
+  };
+  return r;
+};
+
+// ---------- shared game helpers ----------
+// Merge two per-player action maps {index: action} into one ordered list; stops at the first gap or clash.
+H.merge = (a, b) => { const out = []; for(let i = 0; ; i++){ const x = a && a[i], y = b && b[i]; if(x && !y) out.push({...x, by:'A'}); else if(y && !x) out.push({...y, by:'B'}); else break; } return out; };
+H.startAt = ctx => { const a = ctx.docs.A.ready, b = ctx.docs.B.ready; return H.isNum(a) && H.isNum(b) ? Math.max(a, b) + 3000 : null; };
+H.readyPanel = (ctx, text) => H.panel(
+  h('p', {}, text || '두 사람 모두 준비를 누르면 3초 뒤에 시작해요.'),
+  H.row(H.pill(ctx.me.ready ? '나: 준비 완료' : '나: 대기 중', !!ctx.me.ready), H.pill(ctx.opp.ready ? '상대: 준비 완료' : '상대: 대기 중', !!ctx.opp.ready)),
+  h('p', {class:'muted small'}, H.syncNote()),
+  ctx.me.ready ? null : H.btn('준비 완료', () => ctx.write({ready: H.now()}))
+);
+H.outcome = (ctx, w) => w == null ? 'draw' : w === ctx.my ? 'win' : 'lose';
+H.result = (ctx, w, sub, label) => {
+  const k = H.outcome(ctx, w);
+  H.record(ctx.key, w);
+  return H.panel(h('div', {class:'banner ' + k}, label || {win:'승리!', lose:'패배', draw:'무승부'}[k]), sub ? h('p', {class:'muted center'}, sub) : null, H.btn('한 판 더', () => ctx.rematch()));
+};
+H.scoreBar = (ctx, sc, label) => h('div', {class:'scorebar'},
+  h('div', {class:'sc me'}, h('span', {}, '나'), h('b', {}, String(sc[ctx.my]))),
+  h('div', {class:'sc-mid muted small'}, label || ''),
+  h('div', {class:'sc'}, h('span', {}, '상대'), h('b', {}, String(sc[ctx.op]))));
+
+// Speed-race series: problems p = 1.., each won by the earliest `done[p]`; `gu[p]` = gave up / locked out.
+H.speed = (ctx, o = {}) => {
+  const target = o.target || 2, maxP = o.maxP || 5, limit = o.limit || 0, now = H.now();
+  const s1 = H.startAt(ctx); if(!s1) return {phase:'ready', score:{A:0,B:0}, results:[]};
+  const D = ctx.docs, score = {A:0, B:0}, results = [];
+  let s = s1;
+  for(let p = 1; p <= maxP; p++){
+    if(now < s) return {phase:'countdown', p, startAt:s, score, results};
+    const t = k => { const v = D[k].done && D[k].done[p]; return H.isNum(v) && v >= s - 10000 ? v : null; };
+    const g = k => { const v = D[k].gu && D[k].gu[p]; return H.isNum(v) ? v : null; };
+    const dA = t('A'), dB = t('B'), gA = g('A'), gB = g('B');
+    let winner = null, end = null;
+    if(dA != null || dB != null){ winner = dB == null || (dA != null && dA <= dB) ? 'A' : 'B'; end = Math.min(dA ?? Infinity, dB ?? Infinity); }
+    else if(gA != null && gB != null) end = Math.max(gA, gB);
+    else if(limit && now >= s + limit) end = s + limit;
+    if(end == null) return {phase:'solve', p, startAt:s, deadline: limit ? s + limit : null, score, results};
+    if(winner) score[winner]++;
+    results.push({p, winner});
+    if(score.A >= target || score.B >= target) return {phase:'over', score, results, winner: score.A > score.B ? 'A' : 'B'};
+    s = end + 4000;
+  }
+  return {phase:'over', score, results, winner: score.A > score.B ? 'A' : score.B > score.A ? 'B' : null};
+};
+H.speedTop = (ctx, sp, label) => {
+  const kids = [H.scoreBar(ctx, sp.score, label || (sp.p ? `${sp.p}번 문제` : ''))];
+  return kids;
+};
+H.speedCountdown = (ctx, sp) => {
+  const last = sp.results[sp.results.length - 1];
+  let t = sp.p === 1 ? '곧 시작해요' : last && last.winner ? (last.winner === ctx.my ? '내가 먼저 풀었어요!' : '상대가 먼저 풀었어요') : '이번 문제는 둘 다 못 풀었어요';
+  return H.panel(h('h2', {}, t), h('p', {class:'muted'}, `${sp.p}번 문제가 `, H.timer(sp.startAt), ' 뒤에 나와요.'));
+};
+
+// ---------- polyomino helpers ----------
+const P = H.poly = {};
+P.norm = cells => { const mx = Math.min(...cells.map(c => c[0])), my = Math.min(...cells.map(c => c[1])); return cells.map(([x, y]) => [x - mx, y - my]).sort((a, b) => a[1] - b[1] || a[0] - b[0]); };
+P.rot = cells => P.norm(cells.map(([x, y]) => [-y, x]));
+P.rotN = (cells, n) => { let c = P.norm(cells); for(let i = 0; i < ((n % 4) + 4) % 4; i++) c = P.rot(c); return c; };
+P.key = cells => P.norm(cells).map(c => c.join(',')).join(';');
+P.grow = (rng, size, start = [0, 0], allowed) => {
+  const set = new Map([[start.join(','), start]]);
+  let guard = 0;
+  while(set.size < size && guard++ < 500){
+    const cur = rng.pick([...set.values()]);
+    const [dx, dy] = rng.pick([[1,0],[-1,0],[0,1],[0,-1]]);
+    const n = [cur[0] + dx, cur[1] + dy], k = n.join(',');
+    if(set.has(k) || (allowed && !allowed(n))) continue;
+    set.set(k, n);
+  }
+  return [...set.values()];
+};
+// Split a set of cells into connected pieces of size lo..hi; returns null if it fails.
+P.partition = (rng, cells, lo, hi) => {
+  const free = new Map(cells.map(c => [c.join(','), c]));
+  const pieces = [];
+  let guard = 0;
+  while(free.size && guard++ < 200){
+    const seed = [...free.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+    const want = rng.range(lo, hi);
+    const piece = [seed]; free.delete(seed.join(','));
+    while(piece.length < want){
+      const cand = [];
+      piece.forEach(([x, y]) => [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy]) => { const k = (x + dx) + ',' + (y + dy); if(free.has(k)) cand.push(free.get(k)); }));
+      if(!cand.length) break;
+      const c = rng.pick(cand); piece.push(c); free.delete(c.join(','));
+    }
+    pieces.push(piece);
+  }
+  if(free.size) return null;
+  if(pieces.some(p => p.length < Math.min(lo, 2))) return null;
+  return pieces;
+};
+P.COLORS = ['#e07a5f','#3d9be9','#81b29a','#f2cc8f','#b388eb','#ef6f9b','#5ec4c4','#c9a227','#8d99ae','#f28c28'];
+// Piece placement board. st = {placed:{i:{r,x,y}}, sel, rot:{i:r}}; returns {nodes, occ, placedAll}
+P.board = (o) => {
+  const {W, Hh, cells, pieces, st, onChange, cell = 30, label} = o;
+  const inside = new Set(cells.map(c => c.join(',')));
+  const occ = new Map();
+  const shapeOf = i => P.rotN(pieces[i], (st.rot[i] || 0));
+  const placedCells = i => { const p = st.placed[i]; if(!p) return null; const sh = P.rotN(pieces[i], p.r); return sh.map(([x, y]) => [x + p.x, y + p.y]); };
+  Object.keys(st.placed).forEach(i => { (placedCells(+i) || []).forEach(c => occ.set(c.join(','), +i)); });
+  const tryPlace = (i, tx, ty) => {
+    const sh = shapeOf(i), [ax, ay] = sh[0], ox = tx - ax, oy = ty - ay;
+    const cs = sh.map(([x, y]) => [x + ox, y + oy]);
+    if(cs.some(c => !inside.has(c.join(',')))) return '판 밖이나 막힌 칸에는 놓을 수 없어요.';
+    if(cs.some(c => occ.has(c.join(',')) && occ.get(c.join(',')) !== i)) return '다른 조각과 겹쳐요.';
+    st.placed[i] = {r: st.rot[i] || 0, x: ox, y: oy};
+    const left = pieces.map((_, j) => j).filter(j => !st.placed[j]);
+    st.sel = left.length ? left[0] : null;
+    return null;
+  };
+  const svgW = W * cell, svgH = Hh * cell;
+  const svg = S('svg', {viewBox:`0 0 ${svgW} ${svgH}`, class:'pboard', role:'img', 'aria-label': label || '퍼즐 판'});
+  for(let y = 0; y < Hh; y++) for(let x = 0; x < W; x++){
+    const k = x + ',' + y;
+    const owner = occ.get(k);
+    const fill = owner != null ? P.COLORS[owner % P.COLORS.length] : inside.has(k) ? 'var(--cell)' : 'transparent';
+    svg.append(S('rect', {x: x * cell + 1, y: y * cell + 1, width: cell - 2, height: cell - 2, rx: 3, fill, stroke: inside.has(k) ? 'var(--line)' : 'none'}));
+  }
+  svg.addEventListener('click', e => {
+    const [sx, sy] = H.svgXY(svg, e, svgW, svgH); const x = Math.floor(sx / cell), y = Math.floor(sy / cell);
+    const k = x + ',' + y;
+    if(occ.has(k)){ if(o.noRemove) return; delete st.placed[occ.get(k)]; st.sel = occ.get(k); onChange(null); return; }
+    if(st.sel == null) return;
+    onChange(tryPlace(st.sel, x, y));
+  });
+  const tray = h('div', {class:'tray'});
+  pieces.forEach((pc, i) => {
+    if(st.placed[i] || (o.only != null && i !== o.only)) return;
+    const sh = shapeOf(i), w = Math.max(...sh.map(c => c[0])) + 1, hh = Math.max(...sh.map(c => c[1])) + 1, u = 12;
+    const s = S('svg', {viewBox:`0 0 ${w * u} ${hh * u}`, width: w * u, height: hh * u});
+    sh.forEach(([x, y]) => s.append(S('rect', {x: x * u + .5, y: y * u + .5, width: u - 1, height: u - 1, rx: 2, fill: P.COLORS[i % P.COLORS.length]})));
+    tray.append(h('button', {type:'button', class:'tpiece' + (st.sel === i ? ' sel' : ''), 'aria-label': `${i + 1}번 조각 (${pc.length}칸)`, onclick: () => { st.sel = i; onChange(null); }}, s, o.showSize ? h('span', {class:'tsz'}, String(pc.length)) : null));
+  });
+  const ctrl = H.row(
+    H.btn('↻ 회전', () => { if(st.sel == null) return; st.rot[st.sel] = ((st.rot[st.sel] || 0) + 1) % 4; onChange(null); }, 'ghost sm', st.sel == null),
+    o.noRemove ? null : H.btn('모두 빼기', () => { st.placed = {}; st.sel = 0; onChange(null); }, 'ghost sm'));
+  return {nodes: [h('div', {class:'pwrap'}, svg), h('p', {class:'muted small'}, o.noRemove ? '판을 누르면 조각의 맨 윗줄 왼쪽 칸이 그 자리에 놓여요.' : '조각을 고르고 판을 누르면 조각의 맨 윗줄 왼쪽 칸이 그 자리에 놓여요. 놓인 조각을 누르면 다시 빠져요.'), tray, ctrl], occ, placedAll: pieces.every((_, i) => st.placed[i]), placedCells};
+};
+
+// ---------- app state ----------
+const S0 = { offset:0, rtt:Infinity, role:null, lastChange:{}, sig:{}, recSent:{}, db:null, sample:null, cid:null, uid:null, state:'loading', readOnly:false, code:null, room:null, seats:{}, unsubs:[], slow:false, msg:'', kind:'', homeCode:'', confirm:false };
+const locals = {};
+H.S0 = S0;
+
+function setMsg(t, k = ''){ S0.msg = t; S0.kind = k; }
+async function guard(fn){
+  try{ await fn(); return true; }
+  catch(e){
+    if(e && e.code === 'invalid_argument'){ S0.readOnly = true; setMsg('기록할 권한이 없어요. 만든 사람이 공유 메뉴에서 편집자로 초대해야 해요.', 'err'); }
+    else setMsg('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'err');
+    render(); return false;
+  }
+}
+const queues = {}, created = new Set();
+function writeSeat(id, patch){
+  const ref = S0.db.doc(`rooms/${S0.code}/seats/${id}`);
+  const run = () => guard(async () => {
+    if(S0.seats[id] || created.has(id)) await ref.update(patch);
+    else { await ref.set(patch); created.add(id); }
+  });
+  const p = (queues[id] || Promise.resolve()).then(run);
+  queues[id] = p.catch(() => {});
+  return p;
+}
+// ---------- per-game local progress, saved on this phone ----------
+const NOSAVE = /^(pz|deck$|g$|board$|anim$|busy$)/;
+function loadLocals(lk){
+  try{ const s = ls.get('hub:L:' + lk + ':' + S0.cid); if(!s) return {}; return JSON.parse(s, (k, v) => v && typeof v === 'object' && Array.isArray(v.__set) ? new Set(v.__set) : v) || {}; }catch(e){ return {}; }
+}
+let saveT = null;
+function saveLocals(now){
+  clearTimeout(saveT);
+  const run = () => {
+    Object.keys(locals).forEach(lk => { if(!lk.startsWith(S0.code + ':')) return;
+      try{ const o = {}; Object.keys(locals[lk]).forEach(k => { if(!NOSAVE.test(k)) o[k] = locals[lk][k]; });
+        ls.set('hub:L:' + lk + ':' + S0.cid, JSON.stringify(o, (k, v) => v instanceof Set ? {__set:[...v]} : v)); }catch(e){} });
+  };
+  if(now) run(); else saveT = setTimeout(run, 150);
+}
+window.addEventListener('pagehide', () => saveLocals(true));
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') saveLocals(true); });
+function curKey(){ const r = S0.room; return r && r.gameId ? `${r.gameId}-m${r.match || 1}` : null; }
+function makeCtx(){
+  const r = S0.room, gid = r.gameId, m = r.match || 1;
+  const my = r.A === S0.cid ? 'A' : 'B', op = H.other(my);
+  const key = `${gid}-m${m}`;
+  const docs = {A: S0.seats[key + '-A'] || {}, B: S0.seats[key + '-B'] || {}};
+  const lk = `${S0.code}:${key}`;
+  const L = locals[lk] || (locals[lk] = loadLocals(lk));
+  return {
+    id: gid, m, my, op, host: my === 'A', me: docs[my], opp: docs[op], docs, L, code: S0.code, key,
+    rand: salt => H.makeRng(`${S0.code}|${gid}|${m}|${salt}`),
+    write: patch => writeSeat(key + '-' + my, patch),
+    render, msg: (t, k = '') => { setMsg(t, k); render(); },
+    saveLocal: (k, v) => ls.set(`hub:${S0.code}:${key}:${S0.cid}:${k}`, JSON.stringify(v)),
+    loadLocal: k => { try{ return JSON.parse(ls.get(`hub:${S0.code}:${key}:${S0.cid}:${k}`)); }catch(e){ return null; } },
+    rematch: requestRematch, sample: S0.sample, uid: S0.uid
+  };
+}
+
+// ---------- clock sync: the guest measures its offset to the host's clock through the database ----------
+function ping(){
+  if(S0.role !== 'B' || !S0.code) return;
+  S0.pings = (S0.pings || 0) + 1; S0.pingN = Date.now(); S0.pingT0 = S0.pingN; S0.gotPong = false;
+  S0.db.doc(`rooms/${S0.code}/sync/B`).set({n:S0.pingN, t0:S0.pingT0}).catch(() => {});
+}
+function onSync(qs){
+  const d = {}; qs.docs.forEach(x => { d[x.id] = x.data(); });
+  if(S0.role === 'A' && d.B && H.isNum(d.B.n) && d.B.n !== S0.lastPong){
+    S0.lastPong = d.B.n;
+    S0.db.doc(`rooms/${S0.code}/sync/A`).set({n:d.B.n, t0:d.B.t0, th:Date.now()}).catch(() => {});
+  }
+  if(S0.role === 'B' && d.A && d.A.n === S0.pingN && !S0.gotPong){
+    S0.gotPong = true;
+    const t1 = Date.now(), rtt = t1 - S0.pingT0;
+    if(rtt >= 0 && rtt < S0.rtt){ S0.rtt = rtt; S0.offset = d.A.th - (S0.pingT0 + t1) / 2; }
+    if(S0.pings < 6) setTimeout(ping, 300);
+  }
+}
+H.syncNote = () => S0.role === 'A' ? '시간 기준: 이 폰' : S0.rtt < Infinity ? `시계 맞춤 완료 (오차 ±${Math.max(1, Math.round(S0.rtt / 2))}ms)` : '방장 폰과 시계를 맞추는 중…';
+setInterval(() => { if(S0.role === 'B' && S0.code && S0.room && S0.room.A){ S0.pings = 0; S0.rtt = Infinity; ping(); } }, 180000);
+
+// ---------- room actions ----------
+function genCode(){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for(let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
+async function createRoom(){
+  let c = genCode();
+  try{ for(let i = 0; i < 5; i++){ const s = await S0.db.doc('rooms/' + c).get(); if(!s.exists) break; c = genCode(); } }catch(e){}
+  if(await guard(() => S0.db.doc('rooms/' + c).set({A:S0.cid, B:null, gameId:null, match:0, seq:0, last:{}, done:{}, ff:{}, req:null, created:Date.now()}))) enterRoom(c);
+}
+async function joinRoom(c){
+  c = (c || '').trim().toUpperCase();
+  if(!/^[A-Z0-9]{4}$/.test(c)){ setMsg('방 코드는 4글자예요.', 'err'); render(); return; }
+  let s; try{ s = await S0.db.doc('rooms/' + c).get(); }catch(e){ setMsg('방을 확인하지 못했어요. 다시 시도해 주세요.', 'err'); render(); return; }
+  if(!s.exists){ setMsg('그 코드의 방이 없어요.', 'err'); render(); return; }
+  const m = s.data();
+  if(m.A === S0.cid || m.B === S0.cid){ enterRoom(c); return; }
+  if(!m.B){ if(await guard(() => S0.db.doc('rooms/' + c).update({B:S0.cid}))) enterRoom(c); return; }
+  enterRoom(c);
+}
+function enterRoom(c){
+  leaveRoom(true); S0.code = c; ls.set('hub:last', c); setMsg('');
+  S0.rtt = Infinity; S0.offset = 0; S0.syncStarted = false;
+  S0.slow = false; clearTimeout(S0.lt); S0.lt = setTimeout(() => { S0.slow = true; render(); }, 10000);
+  S0.unsubs.push(S0.db.doc('rooms/' + c).onSnapshot(snap => {
+    const prev = S0.room && `${S0.room.gameId}|${S0.room.match}`;
+    S0.room = snap.exists ? snap.data() : null;
+    if(!snap.metadata.fromCache){ clearTimeout(S0.lt); S0.slow = false; if(!snap.exists){ setMsg('방이 사라졌어요.', 'err'); leaveRoom(); return; } }
+    const r = S0.room;
+    S0.role = r ? (r.A === S0.cid ? 'A' : r.B === S0.cid ? 'B' : null) : null;
+    if(S0.role === 'B' && r.A && !S0.syncStarted){ S0.syncStarted = true; S0.pings = 0; ping(); }
+    if(r && prev !== `${r.gameId}|${r.match}`){ setMsg(''); S0.confirm = null; window.scrollTo(0, 0); const k = curKey(); if(k && !S0.lastChange[k]) S0.lastChange[k] = H.now(); }
+    render();
+  }, () => { setMsg('방 연결이 끊겼어요. 페이지를 다시 열어 주세요.', 'err'); render(); }));
+  S0.unsubs.push(S0.db.collection(`rooms/${c}/seats`).onSnapshot(qs => {
+    const m = {}; qs.docs.forEach(d => { m[d.id] = d.data(); }); S0.seats = m;
+    const k = curKey();
+    if(k){ const sig = JSON.stringify([m[k + '-A'] || null, m[k + '-B'] || null]); if(S0.sig[k] !== sig){ S0.sig[k] = sig; S0.lastChange[k] = H.now(); } }
+    render();
+  }, () => { setMsg('게임 기록 연결이 끊겼어요. 페이지를 다시 열어 주세요.', 'err'); render(); }));
+  S0.unsubs.push(S0.db.collection(`rooms/${c}/sync`).onSnapshot(onSync, () => {}));
+  render();
+}
+function leaveRoom(silent){
+  S0.unsubs.forEach(u => { try{ u(); }catch(e){} }); S0.unsubs = [];
+  if(!silent){ S0.code = null; ls.del('hub:last'); }
+  S0.room = null; S0.seats = {}; S0.role = null; render();
+}
+const roomUpdate = patch => guard(() => S0.db.doc('rooms/' + S0.code).update(patch));
+const isDone = (r, k) => !!(r.done && r.done[k]);
+function newMatch(gid){ const r = S0.room, nm = Math.max(r.seq || 0, r.match || 0) + 1; return roomUpdate({gameId: gid, match: nm, seq: nm, last: {[gid]: nm}, req: null}); }
+function pickGame(gid){
+  const r = S0.room, last = r.last && r.last[gid];
+  if(last && !isDone(r, `${gid}-m${last}`)) return roomUpdate({gameId: gid, match: last, req: null});
+  return newMatch(gid);
+}
+const toLobby = () => roomUpdate({gameId: null, req: null});
+function requestRematch(){
+  const r = S0.room, k = curKey();
+  if(isDone(r, k) || S0.recSent[k]) return newMatch(r.gameId);
+  return roomUpdate({req: {by: S0.role, key: k}});
+}
+// Record a finished game once (called from H.result); w = 'A' | 'B' | null.
+H.record = (key, w) => {
+  const r = S0.room; if(!r || isDone(r, key) || S0.recSent[key]) return;
+  S0.recSent[key] = 1; setTimeout(() => roomUpdate({done: {[key]: w || 'D'}}), 0);
+};
+function forfeit(loser, why){
+  const k = curKey(); if(!k) return;
+  roomUpdate({done: {[k]: H.other(loser)}, ff: {[k]: {loser, why}}, req: null});
+}
+
+// ---------- render ----------
+function brand(){ return h('div', {class:'brand'}, h('div', {class:'mark', 'aria-hidden':'true'}, h('i'), h('i'), h('i'), h('i')), h('h1', {}, '두뇌 대결 리그')); }
+const msgEl = () => h('p', {class:'msg ' + S0.kind, role:'status'}, S0.msg);
+
+function render(){
+  const ae = document.activeElement, fid = ae && ae.id; let ss = null, se = null;
+  try{ ss = ae.selectionStart; se = ae.selectionEnd; }catch(e){}
+  const app = document.getElementById('app'); app.textContent = '';
+  app.append(brand());
+  if(S0.state === 'loading'){ app.append(H.panel(h('p', {class:'muted'}, '연결 중…'))); return; }
+  if(S0.state === 'none'){ app.append(H.panel(h('h2', {}, '실시간 연결을 쓸 수 없어요'), h('p', {class:'muted'}, 'claude.ai에 로그인한 상태로 이 링크를 열어 주세요. 두 사람 모두 계정이 있어야 같은 방에 들어올 수 있어요.'))); return; }
+  if(!S0.code) renderHome(app);
+  else renderRoom(app);
+  if(fid){ const el = document.getElementById(fid); if(el && el !== document.activeElement){ try{ el.focus({preventScroll:true}); if(ss != null) el.setSelectionRange(ss, se); }catch(e){} } }
+  saveLocals();
+}
+H.render = render;
+
+function renderHome(app){
+  const inp = h('input', {class:'code', id:'joincode', maxlength:'4', placeholder:'코드', autocomplete:'off', autocapitalize:'characters', 'aria-label':'방 코드'});
+  inp.value = S0.homeCode; inp.addEventListener('input', () => { S0.homeCode = inp.value; });
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter') joinRoom(inp.value); });
+  app.append(H.panel(h('p', {}, '둘이서 하는 두뇌 서바이벌 게임 모음이에요. 방을 하나 만들어 두면 그 안에서 게임을 골라가며 계속 대결하고, 전적이 쌓여요.'),
+    h('div', {class:'legend'}, ...['duel','speed','variant','bonus'].map(c => h('span', {class:'badge ' + c}, H.CAT[c]))),
+    H.note(`게임 ${H.games.length}종 · 대결은 직접 맞붙기, 속도전은 같은 문제 먼저 풀기, 변형은 2인용으로 바꾼 규칙이에요.`)));
+  app.append(H.panel(h('h2', {}, '새 방'), H.btn('방 만들기', createRoom, '', S0.readOnly)));
+  app.append(H.panel(h('h2', {}, '코드로 참가'), H.row(inp, H.btn('참가', () => joinRoom(inp.value)))));
+  app.append(msgEl());
+}
+function renderRoom(app){
+  const r = S0.room;
+  const top = h('div', {class:'split'}, h('span', {class:'pill'}, `방 ${S0.code}`), H.btn('방 나가기', () => leaveRoom(), 'ghost sm'));
+  app.append(top);
+  if(!r){ app.append(H.panel(h('p', {class:'muted'}, S0.slow ? '연결이 늦어지고 있어요. 잠시만 기다려 주세요.' : '방 불러오는 중…'))); app.append(msgEl()); return; }
+  const my = S0.role;
+  if(!my){
+    app.append(H.panel(h('h2', {}, '이 방은 이미 두 명이 있어요'), h('p', {class:'muted'}, '다른 기기에서 하던 방이라면 내 자리를 골라 이어서 할 수 있어요.'),
+      H.row(H.btn('방장 자리로', () => roomUpdate({A:S0.cid}), 'ghost wide'), H.btn('참가자 자리로', () => roomUpdate({B:S0.cid}), 'ghost wide'))));
+    app.append(msgEl()); return;
+  }
+  if(!r[H.other(my)]){
+    app.append(H.panel(h('p', {class:'muted'}, '상대에게 이 코드를 알려주세요'), h('div', {class:'bigcode'}, S0.code), H.note('상대가 같은 링크를 열고 코드를 입력하면 게임 목록이 열려요.')));
+    app.append(msgEl()); return;
+  }
+  if(!r.gameId || !H.byId[r.gameId]) return renderLobby(app);
+  renderGame(app);
+}
+function tally(){
+  const r = S0.room, my = S0.role, op = H.other(my), all = {w:0, l:0, d:0}, per = {};
+  Object.entries(r.done || {}).forEach(([k, v]) => {
+    const gid = k.split('-m')[0]; const p = per[gid] || (per[gid] = {w:0, l:0, d:0});
+    const t = v === my ? 'w' : v === op ? 'l' : 'd'; p[t]++; all[t]++;
+  });
+  return {all, per};
+}
+function renderLobby(app){
+  const r = S0.room, t = tally();
+  app.append(h('div', {class:'record'},
+    h('div', {class:'rc me'}, h('span', {}, '나'), h('b', {}, String(t.all.w))),
+    h('div', {class:'rc-mid'}, h('span', {class:'muted small'}, '리그 전적'), h('span', {class:'small'}, `무승부 ${t.all.d}`)),
+    h('div', {class:'rc'}, h('span', {}, '상대'), h('b', {}, String(t.all.l)))));
+  app.append(h('p', {class:'muted small'}, '게임을 누르면 두 사람 화면이 함께 그 게임으로 넘어가요. 하다 만 게임은 이어서 해요.'));
+  H.SECTIONS.forEach(([sec, title]) => {
+    const list = H.games.filter(g => g.sec === sec); if(!list.length) return;
+    app.append(h('h2', {class:'sec'}, title));
+    const grid = h('div', {class:'cards'});
+    list.forEach(g => {
+      const last = r.last && r.last[g.id], live = last && !isDone(r, `${g.id}-m${last}`), p = t.per[g.id];
+      grid.append(h('button', {type:'button', class:'gcard', onclick: () => pickGame(g.id)},
+        h('div', {class:'row'}, h('span', {class:'badge ' + g.cat}, H.CAT[g.cat]), live ? h('span', {class:'badge live'}, '진행 중') : null),
+        h('b', {}, g.name), h('span', {class:'muted small'}, g.blurb),
+        p ? h('span', {class:'small gstat'}, `${p.w}승 ${p.l}패` + (p.d ? ` ${p.d}무` : '')) : null));
+    });
+    app.append(grid);
+  });
+  app.append(msgEl());
+}
+function rulesBox(g){
+  return h('details', {class:'rules'}, h('summary', {}, '규칙 보기'), h('ul', {}, ...g.rules.map(t => h('li', {class: t.startsWith('집 규칙') ? 'muted' : null}, t))));
+}
+const STALL = 5 * 60 * 1000;
+function renderGame(app){
+  const ctx = makeCtx(), g = H.byId[ctx.id], r = S0.room, k = ctx.key, done = isDone(r, k);
+  app.append(h('div', {class:'gamehead'},
+    H.btn('← 목록', toLobby, 'ghost sm'),
+    h('div', {class:'gtitle'}, h('h2', {}, g.name), h('span', {class:'badge ' + g.cat}, H.CAT[g.cat])),
+    H.btn(done ? '새 판' : '새 판 요청', requestRematch, 'ghost sm', !done && !!(r.req && r.req.key === k))));
+  if(!done && r.req && r.req.key === k){
+    app.append(r.req.by === ctx.my
+      ? H.panel(h('p', {}, '상대에게 새 판을 요청했어요. 수락하면 지금 판은 기록 없이 끝나요.'), H.btn('요청 취소', () => roomUpdate({req:null}), 'ghost sm'))
+      : H.panel(h('h2', {}, '상대가 새 판을 요청했어요'), h('p', {class:'muted small'}, '수락하면 지금 판은 기록 없이 끝나고 새로 시작해요.'), H.row(H.btn('수락', () => newMatch(r.gameId)), H.btn('거절', () => roomUpdate({req:null}), 'ghost'))));
+  }
+  const ff = r.ff && r.ff[k];
+  let nodes;
+  if(ff){ const w = H.other(ff.loser); nodes = H.panel(h('div', {class:'banner ' + (w === ctx.my ? 'win' : 'lose')}, w === ctx.my ? '승리!' : '패배'), h('p', {class:'muted center'}, ff.loser === ctx.my ? (ff.why === 'timeout' ? '시간 초과로 졌어요' : '기권했어요') : (ff.why === 'timeout' ? '상대가 시간 초과했어요' : '상대가 기권했어요')), H.btn('한 판 더', () => newMatch(r.gameId))); }
+  else {
+    try{ nodes = g.render(ctx); }
+    catch(e){ console.error(e); nodes = H.panel(h('p', {class:'msg err'}, '화면을 그리다 문제가 생겼어요. "새 판 요청"으로 다시 시작해 주세요.'), h('p', {class:'muted small'}, String(e && e.message))); }
+  }
+  [].concat(nodes).flat(Infinity).forEach(n => n && app.append(n));
+  app.append(msgEl());
+  if(!done && !ff){
+    const idle = H.now() - (S0.lastChange[k] || H.now());
+    if(idle > STALL){
+      const c = S0.confirm === 'stall';
+      app.append(H.panel(h('p', {}, `${Math.floor(idle / 60000)}분째 진행이 없어요.`), H.note('상대가 자리를 비웠다면 시간 초과로 내 승리 처리할 수 있어요. 내가 둘 차례라면 먼저 두세요.'),
+        H.btn(c ? '정말 승리 처리할까요?' : '시간 초과 승리', () => { if(c){ S0.confirm = null; forfeit(ctx.op, 'timeout'); } else { S0.confirm = 'stall'; render(); } }, c ? 'warn sm' : 'ghost sm')));
+    }
+  }
+  const fc = S0.confirm === 'forfeit';
+  app.append(rulesBox(g));
+  if(!done && !ff) app.append(h('div', {class:'row', style:{justifyContent:'flex-end'}}, H.btn(fc ? '정말 기권할까요?' : '기권하기', () => { if(fc){ S0.confirm = null; forfeit(ctx.my, 'forfeit'); } else { S0.confirm = 'forfeit'; render(); setTimeout(() => { if(S0.confirm === 'forfeit'){ S0.confirm = null; render(); } }, 4000); } }, fc ? 'warn sm' : 'ghost sm')));
+}
+
+// ---------- ticking ----------
+setInterval(() => {
+  const now = H.now();
+  document.querySelectorAll('[data-deadline]').forEach(el => {
+    const left = +el.getAttribute('data-deadline') - now;
+    el.textContent = H.fmt(left); el.classList.toggle('warn', left < 30000);
+    if(left <= 0 && !el.dataset.fired){ el.dataset.fired = '1'; setTimeout(render, 50); }
+  });
+  if(S0.state === 'ready' && S0.room && S0.room.gameId && H.byId[S0.room.gameId] && S0.room.B && S0.room.A && S0.role){
+    const g = H.byId[S0.room.gameId], k = curKey();
+    if(g.tick){ try{ g.tick(makeCtx()); }catch(e){ console.error(e); } }
+    const idle = H.now() - (S0.lastChange[k] || H.now());
+    if(idle > STALL && !S0.stallShown){ S0.stallShown = true; render(); }
+    if(idle <= STALL) S0.stallShown = false;
+  }
+}, 500);
+
+// ---------- boot ----------
+H.boot = async () => {
+  render();
+  const c = window.claude;
+  if(!c || !c.use){ S0.state = 'none'; render(); return; }
+  let user = null;
+  try{ S0.db = await c.use('db'); }catch(e){ S0.db = null; }
+  try{ user = await c.use('user'); }catch(e){}
+  try{ S0.sample = await c.use('sample'); }catch(e){ S0.sample = null; }
+  if(!S0.db){ S0.state = 'none'; render(); return; }
+  try{ S0.uid = user ? await user.id() : null; }catch(e){}
+  S0.cid = S0.uid || ls.get('hub:cid');
+  if(!S0.cid){ S0.cid = 'd' + Math.random().toString(36).slice(2, 12); ls.set('hub:cid', S0.cid); }
+  try{ if(user && (await user.can('data.write')) === false){ S0.readOnly = true; setMsg('보기 전용이라 게임에 참가할 수 없어요. 만든 사람에게 편집자로 초대해 달라고 해 주세요.', 'err'); } }catch(e){}
+  S0.state = 'ready';
+  const last = ls.get('hub:last');
+  if(last) enterRoom(last); else render();
+};
+})();
