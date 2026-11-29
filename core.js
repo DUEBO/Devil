@@ -95,15 +95,25 @@ function audio(){
 }
 function tone(f, d, type = 'sine', v = .1, at = 0, f2){
   const c = audio(); if(!c) return;
-  const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+  const t = c.currentTime + at + (FX.off || 0), o = c.createOscillator(), g = c.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d);
   o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + .03);
 }
+let noiseBuf = null;
+function noise(t, d, v, type, f, f2, q = 1){
+  const c = audio(); if(!c) return;
+  if(!noiseBuf){ const n = c.sampleRate * .6; noiseBuf = c.createBuffer(1, n, c.sampleRate); const ch = noiseBuf.getChannelData(0); for(let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1; }
+  const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(), at = c.currentTime + t + (FX.off || 0);
+  s.buffer = noiseBuf; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, at); if(f2) fl.frequency.exponentialRampToValueAtTime(f2, at + d);
+  g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.0001, at + d);
+  s.connect(fl); fl.connect(g); g.connect(c.destination); s.start(at, Math.random() * .3); s.stop(at + d + .02);
+}
 const SFX = {
   tap:    () => tone(1100, .035, 'triangle', .045),
-  place:  () => { tone(240, .11, 'sine', .2, 0, 120); tone(1600, .018, 'square', .025); },
-  flip:   () => tone(420, .07, 'triangle', .07, 0, 980),
+  place:  () => { noise(0, .05, .5, 'bandpass', 2600, 1800, 2.5); tone(180, .09, 'sine', .22, 0, 90); noise(.012, .03, .12, 'highpass', 5000); },
+  flip:   () => { noise(0, .14, .22, 'bandpass', 1400, 4200, 1.2); tone(900, .04, 'triangle', .03, .1); },
+  coin:   () => { tone(1800, .09, 'triangle', .07); tone(2400, .12, 'triangle', .05, .05); noise(0, .03, .1, 'highpass', 6000); },
   bot:    () => { tone(520, .07, 'sine', .07); tone(780, .09, 'sine', .06, .06); },
   opp:    () => { tone(700, .06, 'sine', .06); tone(560, .08, 'sine', .05, .05); },
   err:    () => { tone(190, .13, 'sawtooth', .05); tone(150, .16, 'sawtooth', .045, .1); },
@@ -158,10 +168,75 @@ function confetti(){
   for(let i = 0; i < 70; i++){ const p = document.createElement('i'); p.style.left = (Math.random() * 100) + '%'; p.style.background = cols[i % cols.length]; p.style.animationDelay = (Math.random() * .35) + 's'; p.style.setProperty('--dx', ((Math.random() - .5) * 160) + 'px'); p.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg'); box.append(p); }
   document.body.append(box); setTimeout(() => box.remove(), 2600);
 }
+// ---------- background music: generated live, three moods (lobby / game / hurry) ----------
+const MUS = H.music = {on: ls.get('hub:bgm') !== '0', mood: 'lobby', step: 0, next: 0, bus: null, timer: null};
+const MOOD = {
+  lobby: {bpm: 78, prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]},
+  game:  {bpm: 100, prog: [[45, 48, 52], [45, 48, 52], [41, 45, 48], [40, 44, 47]]},
+  hurry: {bpm: 138, prog: [[45, 48, 52], [46, 49, 53], [45, 48, 52], [40, 44, 47]]}
+};
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+function mvoice(type, f, t, d, v, cut){
+  const c = FX.ac, o = c.createOscillator(), g = c.createGain(); let node = o;
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if(cut){ const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = cut; o.connect(fl); node = fl; }
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + Math.min(.04, d / 4)); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  node.connect(g); g.connect(MUS.bus); o.start(t); o.stop(t + d + .05);
+}
+function mkick(t, v){ const c = FX.ac, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + .13); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + .2); o.connect(g); g.connect(MUS.bus); o.start(t); o.stop(t + .22); }
+function mhat(t, v){ const c = FX.ac; if(!noiseBuf) noise(0, .001, .0001, 'highpass', 8000); const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 7500; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + .045); s.connect(f); f.connect(g); g.connect(MUS.bus); s.start(t, Math.random() * .4); s.stop(t + .05); }
+function playStep(step, t, spb){
+  const m = MOOD[MUS.mood] || MOOD.lobby, bar = Math.floor(step / 16) % 4, s = step % 16, ch = m.prog[bar];
+  if(MUS.mood === 'lobby'){
+    if(s === 0) ch.forEach(n => mvoice('triangle', hz(n), t, spb * 16 * .98, .055, 1600));
+    if(s % 2 === 0) mvoice('sine', hz(ch[(s / 2) % 3] + 12 + (s >= 8 ? 12 : 0)), t, spb * 3, .07);
+    if(s === 0 || s === 8) mvoice('sine', hz(ch[0] - 12), t, spb * 8, .08);
+    return;
+  }
+  const hurry = MUS.mood === 'hurry';
+  if(s === 0) ch.forEach(n => mvoice('sawtooth', hz(n + 12), t, spb * 16 * .95, .009, hurry ? 1800 : 900));
+  if(s % 2 === 0){ const bass = [0, 0, 12, 0, 7, 0, 12, 3][(s / 2) % 8]; mvoice('sawtooth', hz(ch[0] - 12 + bass), t, spb * 1.6, .05, hurry ? 900 : 520); }
+  if(hurry ? s % 4 === 0 : (s === 0 || s === 6 || s === 8)) mkick(t, .22);
+  if(hurry ? true : s % 4 === 2) mhat(t, hurry ? .028 : .022);
+  if(hurry && [0, 3, 6, 10, 13].includes(s)) mvoice('square', hz(ch[s % 3] + 24), t, spb * .9, .012, 3000);
+}
+function musTick(){
+  const c = FX.ac; if(!c || c.state !== 'running') return;
+  if(!MUS.bus){ MUS.bus = c.createGain(); MUS.bus.gain.value = .0001; MUS.bus.connect(c.destination); }
+  const want = MUS.on && FX.sound && !document.hidden ? 1 : .0001;
+  MUS.bus.gain.setTargetAtTime(want, c.currentTime, .35);
+  if(want < .01){ MUS.next = 0; return; }
+  if(!MUS.next || MUS.next < c.currentTime - .3) MUS.next = c.currentTime + .08;
+  while(MUS.next < c.currentTime + .15){
+    const spb = 60 / (MOOD[MUS.mood] || MOOD.lobby).bpm / 4;
+    playStep(MUS.step, MUS.next, spb);
+    MUS.next += spb; MUS.step = (MUS.step + 1) % 64;
+  }
+}
+// Offline render of a mood or a list of effects to a WAV (used to preview sounds outside the app).
+H.music.renderWav = async (plan, secs) => {
+  const sr = 44100, off = new OfflineAudioContext(1, sr * secs, sr), keep = {ac: FX.ac, bus: MUS.bus, mood: MUS.mood, off: FX.off, nb: noiseBuf};
+  FX.ac = off; noiseBuf = null; MUS.bus = off.createGain(); MUS.bus.gain.value = 1; MUS.bus.connect(off.destination);
+  if(typeof plan === 'string'){ MUS.mood = plan; const spb = 60 / MOOD[plan].bpm / 4; for(let i = 0, t = .05; t < secs - .3; i++, t += spb) playStep(i, t, spb); }
+  else plan.forEach(([name, at]) => { FX.off = at; try{ SFX[name](); }catch(e){} });
+  FX.off = 0;
+  const buf = await off.startRendering();
+  FX.ac = keep.ac; MUS.bus = keep.bus; MUS.mood = keep.mood; FX.off = keep.off; noiseBuf = keep.nb;
+  const d = buf.getChannelData(0), n = d.length, out = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, str) => [...str].forEach((ch, i) => out.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, sr, true); out.setUint32(28, sr * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 2, true);
+  let peak = 0; for(let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const gain = peak > .9 ? .9 / peak : 1;
+  for(let i = 0; i < n; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] * gain)) * 32767, true);
+  return new Uint8Array(out.buffer);
+};
+function startMusic(){ if(!MUS.timer && FX.ac){ MUS.timer = setInterval(musTick, 30); } }
 document.addEventListener('pointerdown', e => {
   const b = e.target.closest && e.target.closest('button, summary, .tpiece');
   FX.lastTap = Date.now();
-  if(b && !b.disabled){ audio(); H.sfx('tap'); haptic(8, true); }
+  audio(); startMusic();
+  if(b && !b.disabled){ H.sfx('tap'); haptic(8, true); }
 }, true);
 H.result = (ctx, w, sub, label) => {
   const k = H.outcome(ctx, w);
@@ -534,7 +609,8 @@ function forfeit(loser, why){
 function brand(){
   const tog = (on, onLabel, offLabel, key, prop) => h('button', {type:'button', class:'fxbtn' + (on ? '' : ' off'), 'aria-pressed': on ? 'true' : 'false', 'aria-label': on ? onLabel : offLabel, title: on ? onLabel : offLabel, onclick: () => { FX[prop] = !FX[prop]; ls.set(key, FX[prop] ? '1' : '0'); if(FX[prop] && prop === 'sound') H.sfx('ok'); render(); }}, on ? onLabel.split(' ')[0] : offLabel.split(' ')[0]);
   return h('div', {class:'brand'}, h('div', {class:'mark', 'aria-hidden':'true'}, h('i'), h('i'), h('i'), h('i')), h('h1', {}, '두뇌 대결 리그'),
-    h('div', {class:'fxtog'}, tog(FX.sound, '🔊 소리 켜짐', '🔇 소리 꺼짐', 'hub:snd', 'sound'), tog(FX.vib, '📳 진동 켜짐', '📴 진동 꺼짐', 'hub:vib', 'vib')));
+    h('div', {class:'fxtog'}, tog(FX.sound, '🔊 소리 켜짐', '🔇 소리 꺼짐', 'hub:snd', 'sound'), tog(FX.vib, '📳 진동 켜짐', '📴 진동 꺼짐', 'hub:vib', 'vib'),
+      h('button', {type:'button', class:'fxbtn' + (MUS.on ? '' : ' off'), 'aria-pressed': MUS.on ? 'true' : 'false', 'aria-label': MUS.on ? '배경음악 켜짐' : '배경음악 꺼짐', title: MUS.on ? '배경음악 켜짐' : '배경음악 꺼짐', onclick: () => { MUS.on = !MUS.on; ls.set('hub:bgm', MUS.on ? '1' : '0'); audio(); startMusic(); render(); }}, '🎵')));
 }
 const msgEl = () => { const sh = S0.shake; S0.shake = false; return h('p', {class:'msg ' + S0.kind + (sh ? ' shake' : ''), role:'status'}, S0.msg); };
 
@@ -703,6 +779,8 @@ setInterval(() => {
   });
   document.body.classList.toggle('hurry', urgent != null);
   document.body.classList.toggle('hurry5', urgent != null && urgent <= 5000);
+  { const r = S0.room, k = curKey(), playing = r && r.gameId && k && !(r.done && r.done[k]) && !(r.ff && r.ff[k]);
+    MUS.mood = playing ? (urgent != null ? 'hurry' : 'game') : 'lobby'; }
   if(urgent != null){
     const sec = Math.ceil(urgent / 1000);
     if(S0.tickSec !== sec){ S0.tickSec = sec; if(sec <= 5){ H.sfx('beat'); if(FX.vib && typeof navigator !== 'undefined' && navigator.vibrate) try{ navigator.vibrate(25); }catch(e){} } else H.sfx('tick'); }

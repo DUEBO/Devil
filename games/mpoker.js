@@ -73,7 +73,8 @@ H.register({
     out.push(H.result(ctx, w, `나: ${NAMES[me[0]]} · 상대: ${NAMES[op[0]]}`));
     const showHand = (p, title) => { const r = h('div', {class:'pk-comm'}); p.forEach(i => r.append(cardEl(grid16[i], 'mine'))); comm.forEach(id => r.append(cardEl(id))); return [h('p', {class:'muted small'}, title), r]; };
     out.push(H.panel(...showHand(myP, '내 패'), ...showHand(opP, '상대 패')));
-    const g = h('div', {class:'pk-grid'}); grid16.forEach((id, i) => { const el = cardEl(id, (myP.includes(i) ? 'mine ' : '') + (opP.includes(i) ? 'theirs ' : '') + 'flip' + H.fresh('rv' + i)); el.style.animationDelay = (i * 40) + 'ms'; g.append(el); });
+    const g = h('div', {class:'pk-grid'}); H.onceFx('mpflip|' + ctx.key, 'flip');
+    grid16.forEach((id, i) => { const el = cardEl(id, (myP.includes(i) ? 'mine ' : '') + (opP.includes(i) ? 'theirs ' : '') + 'flip' + H.fresh('rv' + i)); el.style.animationDelay = (i * 40) + 'ms'; g.append(el); });
     out.push(H.panel(h('p', {class:'muted small'}, '전체 16장 (주황 테두리: 내 선택, 파란 테두리: 상대 선택)'), g));
     return out;
   }

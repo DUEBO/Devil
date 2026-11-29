@@ -70,6 +70,7 @@ H.register({
         out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `저금통 ${bn} 안의 ${CN[g.color]} 동전은 모두 몇 개?`), H.timer(L.t0 + 20000, 20000, true)),
           h('div', {class:'pg-cnt'}, H.btn('−', () => { L.n = Math.max(0, L.n - 1); ctx.render(); }, 'ghost'), h('b', {}, String(L.n)), H.btn('+', () => { L.n++; ctx.render(); }, 'ghost')),
           H.btn('답하기', () => { wr({t:'ans', n:L.n}); L.n = 0; })));
+      if(g.lastAdd && g.lastAdd.by !== my) H.onceFx('pgadd|' + ctx.key + '|' + g.i, 'coin');
       } else out.push(H.panel(h('h2', {}, `상대가 저금통 ${bn}의 ${CN[g.color]} 동전 수를 떠올리는 중`), H.timer(L.t0 + 20000, 20000)));
     } else if(g.stage === 'challenge'){
       if(g.other === my) out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `상대 답: ${CN[g.color]} ${g.ans}개`), H.timer(L.t0 + 10000, 10000, true)), H.note('틀렸다고 생각하면 의심하세요. 시간이 지나면 자동으로 통과해요.'), H.row(H.btn('의심! 열어 보기', () => wr({t:'ch'}), 'warn'), H.btn('통과', () => wr({t:'ok'}), 'ghost'))));
