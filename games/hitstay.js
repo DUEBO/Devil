@@ -96,9 +96,9 @@ H.register({
     const mySum = H.sum(g.hand[my]) + H.sum(myHits);
     out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `한계 ${g.limit}`), h('span', {class:'muted'}, `판돈 ${g.pot + (g.bet ? g.bet.c.A + g.bet.c.B : 0)} · 기본 ${g.ante}`)),
       h('p', {class:'muted small'}, `내 카드 (합 ${mySum})`),
-      h('div', {class:'hs-cards'}, ...g.hand[my].map((v, i) => g.stage === 'reveal' && !H.isInt(hp(my).rv) ? h('button', {type:'button', class:'hs-c' + (v < 0 ? ' neg' : '') + (L.rv === i ? ' pub' : ''), onclick: () => { L.rv = i; ctx.render(); }}, String(v)) : cardEl(v, g.rv && g.rv[my] === i ? 'pub' : '')), ...myHits.map(v => cardEl(v, 'pub'))),
+      h('div', {class:'hs-cards'}, ...g.hand[my].map((v, i) => g.stage === 'reveal' && !H.isInt(hp(my).rv) ? h('button', {type:'button', class:'hs-c' + (v < 0 ? ' neg' : '') + (L.rv === i ? ' pub' : ''), onclick: () => { L.rv = i; ctx.render(); }}, String(v)) : cardEl(v, g.rv && g.rv[my] === i ? 'pub' : '')), ...myHits.map((v, i) => cardEl(v, 'pub flip' + H.fresh('mh' + g.hn + '-' + i)))),
       h('p', {class:'muted small'}, '상대 카드'),
-      h('div', {class:'hs-cards'}, ...g.hand[op].map((v, i) => g.rv && H.isInt(g.rv[op]) && g.rv[op] === i && g.stage !== 'reveal' ? cardEl(v, 'pub') : h('div', {class:'hs-c back'}, '?')), ...opHits.map(v => cardEl(v, 'pub')))));
+      h('div', {class:'hs-cards'}, ...g.hand[op].map((v, i) => g.rv && H.isInt(g.rv[op]) && g.rv[op] === i && g.stage !== 'reveal' ? cardEl(v, 'pub flip' + H.fresh('orv' + g.hn)) : h('div', {class:'hs-c back'}, '?')), ...opHits.map((v, i) => cardEl(v, 'pub flip' + H.fresh('oh' + g.hn + '-' + i))))));
     if(g.stage === 'reveal'){
       const mine = my === 'A' ? g.okA : g.okB;
       if(!mine) out.push(H.panel(h('h2', {}, '공개할 카드 1장을 고르세요'), H.btn('이 카드 공개', () => { if(L.rv == null) return; wr({rv: L.rv}); L.rv = null; }, '', L.rv == null)));

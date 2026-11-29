@@ -82,7 +82,7 @@ function draw(ps, sel, tg, onCell){
   for(let y = 0; y < BH; y++) for(let x = 0; x < BW; x++) svg.append(S('rect', {x:M + x * C + 1, y:M + y * C + 1, width:C - 2, height:C - 2, rx:5, fill: (x === 2 && (y === 0 || y === 5)) ? '#2c3a4e' : 'var(--cell)'}));
   (tg || []).forEach(([x, y]) => svg.append(S('circle', {cx:M + x * C + C / 2, cy:M + y * C + C / 2, r:8, fill:'var(--accent)', opacity:.75})));
   ps.forEach((p, i) => { if(p.alive === false) return; const cx = M + p.x * C + C / 2, cy = M + p.y * C + C / 2;
-    svg.append(S('circle', {cx, cy, r: p.big ? 20 : 14, fill:COL[p.o], stroke: sel === i ? '#fff' : '#0006', 'stroke-width': sel === i ? 3 : 1}));
+    svg.append(S('circle', {class:'drop' + H.fresh('c' + i + '@' + p.x + ',' + p.y), cx, cy, r: p.big ? 20 : 14, fill:COL[p.o], stroke: sel === i ? '#fff' : '#0006', 'stroke-width': sel === i ? 3 : 1}));
     if(p.big) svg.append(S('text', {x:cx, y:cy + 6, 'text-anchor':'middle', 'font-size':17, 'font-weight':700, fill:'#0f141b'}, '왕')); });
   if(onCell) svg.addEventListener('click', e => { const [sx, sy] = H.svgXY(svg, e, W, Hh); const x = Math.floor((sx - M) / C), y = Math.floor((sy - M) / C); if(inB(x, y)) onCell(x, y); });
   return svg;

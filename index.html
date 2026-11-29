@@ -97,6 +97,35 @@ details.rules ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:co
 .botlog .old{color:var(--muted);font-size:13px}
 .ackp{border-color:var(--accent)}
 .ackhead{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.05em}
+/* feel */
+button{transition:transform .08s ease, filter .08s ease}
+button:not(:disabled):active{transform:scale(.95);filter:brightness(1.15)}
+.fxtog{margin-left:auto;display:flex;gap:6px}
+.fxbtn{background:var(--panel2);border:1px solid var(--line);border-radius:999px;width:36px;height:32px;font-size:16px;line-height:1}
+.fxbtn.off{opacity:.55}
+svg .fresh,svg.fresh{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:no-preference){
+  .fresh{animation:pop .38s cubic-bezier(.2,1.5,.4,1) both}
+  .fresh.drop{animation:drop .42s cubic-bezier(.3,1.6,.5,1) both}
+  .fresh.flip{animation:flipin .45s ease both}
+  .fresh.grow{animation:grow .35s ease-out both}
+  .fresh.slide,.ackp.fresh{animation:slidein .35s ease-out both}
+  .banner.fresh{animation:winpop .7s cubic-bezier(.2,1.6,.4,1) both}
+  .shake{animation:shake .4s}
+  .botlog .now.fresh{animation:slidein .3s ease-out both}
+  .timer.warn{animation:pulse 1s infinite}
+}
+@keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes drop{0%{transform:translateY(-14px) scale(1.5);opacity:0}70%{opacity:1}100%{transform:none}}
+@keyframes flipin{0%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+@keyframes grow{0%{transform:scale(0.1,1);opacity:.2}100%{transform:none;opacity:1}}
+@keyframes slidein{0%{transform:translateY(10px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes winpop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+@keyframes pulse{50%{opacity:.45}}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
+.confetti i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:fall 2.2s cubic-bezier(.25,.5,.45,1) forwards}
+@keyframes fall{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--dx),105vh) rotate(var(--rot))}}
 .tbl{overflow-x:auto}
 .tbl table{border-collapse:collapse;font-size:13px;width:100%}
 .tbl td,.tbl th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:center;font-variant-numeric:tabular-nums}

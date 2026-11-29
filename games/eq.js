@@ -58,15 +58,18 @@ function score(g, s){
   for(let i = 0; i < 9; i++){ if(res[i] !== 'G' && cnt[g[i]] > 0){ res[i] = 'Y'; cnt[g[i]]--; } }
   return res.join('');
 }
+const S0key = () => (window.HUB && HUB.S0 && HUB.S0.curKey) || '';
 const vG = s => s === '' || (typeof s === 'string' && [...s].length === 9 && [...s].every(c => SYMSET.has(c)));
 const vM = m => m === '' || (typeof m === 'string' && /^[GYR]{9}$/.test(m));
 H.eqTest = {checkSecret, score, valueOf: cs => { try{ return evalSide(tokenize(cs)); }catch(e){ return null; } }};
 
-function tiles(chars, marks, cur){
+function tiles(chars, marks, cur, fid){
+  const fr = fid && marks ? H.fresh(fid) : '';
   const row = h('div', {class:'eq-tiles'});
   if(chars === ''){ for(let i = 0; i < 9; i++) row.append(h('div', {class:'eq-t to'}, i === 4 ? '시간' : '')); return row; }
   const a = [...(chars || '')];
-  for(let i = 0; i < 9; i++){ let c = 'eq-t'; const m = marks && marks[i]; if(m) c += ' ' + m; else if(a[i]) c += ' typed'; if(cur && i === a.length) c += ' cur'; row.append(h('div', {class:c}, a[i] || '')); }
+  for(let i = 0; i < 9; i++){ let c = 'eq-t'; const m = marks && marks[i]; if(m) c += ' ' + m + ' flip' + fr; else if(a[i]) c += ' typed'; if(cur && i === a.length) c += ' cur' + H.fresh('cur' + a.length); row.append(h('div', {class:c, style: fr ? {animationDelay: (i * 70) + 'ms'} : null}, a[i] || '')); }
+  if(fr) H.onceFx('eqflip|' + fid + (S0key()), 'flip');
   return row;
 }
 function derive(ctx){
@@ -144,14 +147,14 @@ H.register({
       out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `${st.cur}번째 차례`), H.timer(L[rk] + TURN)), H.row(H.pill(myDone ? '나: 제출함' : '나: 추리 중', myDone), H.pill(opDone ? '상대: 제출함' : '상대: 추리 중', opDone))));
     }
     const board = h('div', {class:'eq-board'});
-    st.rounds.forEach(x => board.append(tiles(x.mg, x.mm || '')));
+    st.rounds.forEach(x => board.append(tiles(x.mg, x.mm || '', false, 'my' + x.r)));
     if(!over) board.append(myDone ? tiles(ctx.me.guesses[st.cur]) : tiles((L.draft || []).join(''), null, true));
     out.push(h('p', {class:'muted small'}, '내 추리 → 상대 수식'), board);
     if(!over){
       if(myDone) out.push(H.note('제출했어요. 상대가 제출하면 색 신호가 켜져요.'));
       else { const best = {}, rank = {R:1, Y:2, G:3}; st.rounds.forEach(x => { if(x.mg) [...x.mg].forEach((c, i) => { const m = x.mm[i]; if(!best[c] || rank[m] > rank[best[c]]) best[c] = m; }); }); out.push(keypad(ctx, best)); }
     }
-    if(st.rounds.length){ const ob = h('div', {class:'eq-board eq-mini'}); st.rounds.forEach(x => ob.append(tiles(x.og, x.om || ''))); out.push(h('p', {class:'muted small'}, '상대 추리 → 내 수식'), ob); }
+    if(st.rounds.length){ const ob = h('div', {class:'eq-board eq-mini'}); st.rounds.forEach(x => ob.append(tiles(x.og, x.om || '', false, 'op' + x.r))); out.push(h('p', {class:'muted small'}, '상대 추리 → 내 수식'), ob); }
     return out;
   },
   tick(ctx){

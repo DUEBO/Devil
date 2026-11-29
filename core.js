@@ -81,10 +81,87 @@ H.readyPanel = (ctx, text) => H.panel(
   ctx.me.ready ? null : H.btn('준비 완료', () => ctx.write({ready: H.now()}))
 );
 H.outcome = (ctx, w) => w == null ? 'draw' : w === ctx.my ? 'win' : 'lose';
+// ---------- feel: sounds (synthesised, no files), haptics, one-shot animations ----------
+const FX = H.fx = {sound: ls.get('hub:snd') !== '0', vib: ls.get('hub:vib') !== '0', ac: null, lastTap: 0, once: new Set()};
+function audio(){
+  if(!FX.ac){ try{ FX.ac = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ return null; } }
+  if(FX.ac.state === 'suspended') FX.ac.resume().catch(() => {});
+  return FX.ac;
+}
+function tone(f, d, type = 'sine', v = .1, at = 0, f2){
+  const c = audio(); if(!c) return;
+  const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + .03);
+}
+const SFX = {
+  tap:    () => tone(1100, .035, 'triangle', .045),
+  place:  () => { tone(240, .11, 'sine', .2, 0, 120); tone(1600, .018, 'square', .025); },
+  flip:   () => tone(420, .07, 'triangle', .07, 0, 980),
+  bot:    () => { tone(520, .07, 'sine', .07); tone(780, .09, 'sine', .06, .06); },
+  opp:    () => { tone(700, .06, 'sine', .06); tone(560, .08, 'sine', .05, .05); },
+  err:    () => { tone(190, .13, 'sawtooth', .05); tone(150, .16, 'sawtooth', .045, .1); },
+  ok:     () => { tone(660, .08, 'sine', .08); tone(990, .12, 'sine', .07, .07); },
+  reveal: () => [523, 659, 784].forEach((f, i) => tone(f, .13, 'triangle', .07, i * .07)),
+  win:    () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .2, 'triangle', .09, i * .1)),
+  lose:   () => [392, 330, 262].forEach((f, i) => tone(f, .25, 'sine', .08, i * .15)),
+  draw:   () => { tone(440, .15, 'triangle', .07); tone(440, .15, 'triangle', .07, .18); },
+  tick:   () => tone(1500, .022, 'square', .022)
+};
+// iPhone Safari has no vibrate(); toggling a hidden switch control gives a light tap instead (only inside a touch).
+let iosSwitch = null;
+function haptic(pattern, inGesture){
+  if(!FX.vib) return;
+  if(typeof navigator !== 'undefined' && navigator.vibrate){ try{ navigator.vibrate(pattern); }catch(e){} return; }
+  if(!inGesture || typeof document === 'undefined' || !document.body) return;
+  try{
+    if(!iosSwitch){ const lab = document.createElement('label'), inp = document.createElement('input'); inp.type = 'checkbox'; inp.setAttribute('switch', ''); lab.append(inp); lab.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0;pointer-events:none'; document.body.append(lab); iosSwitch = lab; }
+    iosSwitch.click();
+  }catch(e){}
+}
+H.sfx = (name, pattern) => {
+  if(FX.sound && SFX[name]){ try{ SFX[name](); }catch(e){} }
+  if(pattern) haptic(pattern, Date.now() - FX.lastTap < 600);
+};
+H.onceFx = (id, name, pattern) => { if(FX.once.has(id)) return false; FX.once.add(id); H.sfx(name, pattern); return true; };
+// New-element animation: returns ' fresh' the first time an id is drawn in the current game, except on the very first paint.
+// Redraws rebuild the DOM, so an element keeps its 'fresh' class for a short window and the animation
+// is resumed at the right point (negative delay) instead of restarting or being cut off.
+H.fresh = id => {
+  const key = (S0.curKey || '') + '|' + id;
+  let f = S0.freshAt.get(key);
+  if(!f){ f = {t: S0.freshOK ? Date.now() : -1, tok: 'fk' + (++S0.freshN)}; S0.freshAt.set(key, f); if(f.t > 0) S0.freshTok[f.tok] = f.t; }
+  if(f.t < 0 || Date.now() - f.t > 1500) return '';
+  return ' fresh ' + f.tok;
+};
+function resumeAnimations(){
+  const now = Date.now();
+  document.querySelectorAll('#app .fresh').forEach(el => {
+    const tok = [...el.classList].find(c => c.startsWith('fk')), t0 = tok && S0.freshTok[tok];
+    if(!t0) return;
+    const base = parseFloat(el.style.animationDelay) || 0, age = now - t0;
+    if(age > base + 1000){ el.classList.remove('fresh'); return; }
+    if(age > 16) el.style.animationDelay = (base - age) + 'ms';
+  });
+}
+function confetti(){
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const cols = ['#f2b13a', '#2bb39a', '#4a8fe0', '#ec6b5e', '#b388eb', '#e9eef4'];
+  for(let i = 0; i < 70; i++){ const p = document.createElement('i'); p.style.left = (Math.random() * 100) + '%'; p.style.background = cols[i % cols.length]; p.style.animationDelay = (Math.random() * .35) + 's'; p.style.setProperty('--dx', ((Math.random() - .5) * 160) + 'px'); p.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg'); box.append(p); }
+  document.body.append(box); setTimeout(() => box.remove(), 2600);
+}
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('button, summary, .tpiece');
+  FX.lastTap = Date.now();
+  if(b && !b.disabled){ audio(); H.sfx('tap'); haptic(8, true); }
+}, true);
 H.result = (ctx, w, sub, label) => {
   const k = H.outcome(ctx, w);
   H.record(ctx.key, w);
-  return H.panel(h('div', {class:'banner ' + k}, label || {win:'승리!', lose:'패배', draw:'무승부'}[k]), sub ? h('p', {class:'muted center'}, sub) : null, H.btn('한 판 더', () => ctx.rematch()));
+  if(S0.freshOK !== false && H.onceFx('res|' + ctx.key, k, k === 'win' ? [40, 60, 40, 60, 120] : k === 'lose' ? [200] : [60, 60, 60])){ if(k === 'win') setTimeout(confetti, 50); }
+  return H.panel(h('div', {class:'banner ' + k + H.fresh('banner')}, label || {win:'승리!', lose:'패배', draw:'무승부'}[k]), sub ? h('p', {class:'muted center'}, sub) : null, H.btn('한 판 더', () => ctx.rematch()));
 };
 // Round-result checkpoint: when `count` grows, show the result and wait for "확인 · 다음" before the next input.
 H.ack = (ctx, name, count, ...content) => {
@@ -92,12 +169,13 @@ H.ack = (ctx, name, count, ...content) => {
   if(ctx.L[k] == null) ctx.L[k] = Math.max(0, count - 1);
   if(ctx.L[k] > count){ ctx.L[k] = count; return null; }
   if(count <= ctx.L[k]) return null;
-  return h('div', {class:'panel ackp'}, h('span', {class:'ackhead'}, '결과'), ...content, H.btn('확인 · 다음', () => { ctx.L[k] = count; ctx.render(); window.scrollTo(0, 0); }));
+  H.onceFx('ack|' + ctx.key + '|' + name + count, 'reveal', [20, 40, 20]);
+  return h('div', {class:'panel ackp' + H.fresh('ack' + name + count)}, h('span', {class:'ackhead'}, '결과'), ...content, H.btn('확인 · 다음', () => { ctx.L[k] = count; ctx.render(); window.scrollTo(0, 0); }));
 };
 H.scoreBar = (ctx, sc, label) => h('div', {class:'scorebar'},
-  h('div', {class:'sc me'}, h('span', {}, '나'), h('b', {}, String(sc[ctx.my]))),
+  h('div', {class:'sc me'}, h('span', {}, '나'), h('b', {class:'pop' + H.fresh('scm' + sc[ctx.my])}, String(sc[ctx.my]))),
   h('div', {class:'sc-mid muted small'}, label || ''),
-  h('div', {class:'sc'}, h('span', {}, '상대'), h('b', {}, String(sc[ctx.op]))));
+  h('div', {class:'sc'}, h('span', {}, '상대'), h('b', {class:'pop' + H.fresh('sco' + sc[ctx.op])}, String(sc[ctx.op]))));
 
 // Speed-race series: problems p = 1.., each won by the earliest `done[p]`; `gu[p]` = gave up / locked out.
 H.speed = (ctx, o = {}) => {
@@ -129,6 +207,7 @@ H.speedTop = (ctx, sp, label) => {
 H.speedCountdown = (ctx, sp) => {
   const last = sp.results[sp.results.length - 1];
   let t = sp.p === 1 ? '곧 시작해요' : last && last.winner ? (last.winner === ctx.my ? '내가 먼저 풀었어요!' : '상대가 먼저 풀었어요') : '이번 문제는 둘 다 못 풀었어요';
+  if(last) H.onceFx('sp|' + ctx.key + '|' + last.p, last.winner === ctx.my ? 'ok' : 'opp', last.winner === ctx.my ? [20, 30, 40] : 30);
   return H.panel(h('h2', {}, t), h('p', {class:'muted'}, `${sp.p}번 문제가 `, H.timer(sp.startAt), ' 뒤에 나와요.'));
 };
 
@@ -220,11 +299,11 @@ P.board = (o) => {
 };
 
 // ---------- app state ----------
-const S0 = { offset:0, rtt:Infinity, role:null, lastChange:{}, sig:{}, recSent:{}, db:null, sample:null, cid:null, uid:null, state:'loading', readOnly:false, code:null, room:null, seats:{}, unsubs:[], slow:false, msg:'', kind:'', homeCode:'', confirm:false };
+const S0 = { freshAt:new Map(), freshTok:{}, freshN:0, painted:new Set(), freshOK:false, offset:0, rtt:Infinity, role:null, lastChange:{}, sig:{}, recSent:{}, db:null, sample:null, cid:null, uid:null, state:'loading', readOnly:false, code:null, room:null, seats:{}, unsubs:[], slow:false, msg:'', kind:'', homeCode:'', confirm:false };
 const locals = {};
 H.S0 = S0;
 
-function setMsg(t, k = ''){ S0.msg = t; S0.kind = k; }
+function setMsg(t, k = ''){ if(t && (t !== S0.msg || k !== S0.kind)){ if(k === 'err'){ H.sfx('err', [30, 40, 30]); S0.shake = true; } else if(k === 'ok') H.sfx('ok', 15); } S0.msg = t; S0.kind = k; }
 async function guard(fn){
   try{ await fn(); return true; }
   catch(e){
@@ -273,7 +352,7 @@ function makeCtx(asRole){
   return {
     id: gid, m, my, op, host: my === 'A', me: docs[my], opp: docs[op], docs, L, code: S0.code, key,
     rand: salt => H.makeRng(`${S0.code}|${gid}|${m}|${salt}`),
-    write: patch => writeSeat(key + '-' + my, patch),
+    write: patch => { if(who !== 'bot' && Date.now() - FX.lastTap < 1500) H.sfx('place', 12); return writeSeat(key + '-' + my, patch); },
     render, msg: (t, k = '') => { setMsg(t, k); render(); },
     saveLocal: (k, v) => ls.set(`hub:${S0.code}:${key}:${who}:${k}`, JSON.stringify(v)),
     loadLocal: k => { try{ return JSON.parse(ls.get(`hub:${S0.code}:${key}:${who}:${k}`)); }catch(e){ return null; } },
@@ -377,6 +456,8 @@ function enterRoom(c){
   }, () => { setMsg('방 연결이 끊겼어요. 페이지를 다시 열어 주세요.', 'err'); render(); }));
   S0.unsubs.push(S0.db.collection(`rooms/${c}/seats`).onSnapshot(qs => {
     const m = {}; qs.docs.forEach(d => { m[d.id] = d.data(); }); S0.seats = m;
+    { const kk = curKey(), op = S0.role ? H.other(S0.role) : null;
+      if(kk && op && !S0.solo){ const sig = JSON.stringify(m[kk + '-' + op] || null); if(S0.oppSig && S0.oppSig.k === kk && S0.oppSig.s !== sig) H.sfx('opp', 15); S0.oppSig = {k: kk, s: sig}; } }
     const k = curKey();
     if(k){ const sig = JSON.stringify([m[k + '-A'] || null, m[k + '-B'] || null]); if(S0.sig[k] !== sig){ S0.sig[k] = sig; S0.lastChange[k] = H.now(); } }
     render();
@@ -414,8 +495,12 @@ function forfeit(loser, why){
 }
 
 // ---------- render ----------
-function brand(){ return h('div', {class:'brand'}, h('div', {class:'mark', 'aria-hidden':'true'}, h('i'), h('i'), h('i'), h('i')), h('h1', {}, '두뇌 대결 리그')); }
-const msgEl = () => h('p', {class:'msg ' + S0.kind, role:'status'}, S0.msg);
+function brand(){
+  const tog = (on, onLabel, offLabel, key, prop) => h('button', {type:'button', class:'fxbtn' + (on ? '' : ' off'), 'aria-pressed': on ? 'true' : 'false', 'aria-label': on ? onLabel : offLabel, title: on ? onLabel : offLabel, onclick: () => { FX[prop] = !FX[prop]; ls.set(key, FX[prop] ? '1' : '0'); if(FX[prop] && prop === 'sound') H.sfx('ok'); render(); }}, on ? onLabel.split(' ')[0] : offLabel.split(' ')[0]);
+  return h('div', {class:'brand'}, h('div', {class:'mark', 'aria-hidden':'true'}, h('i'), h('i'), h('i'), h('i')), h('h1', {}, '두뇌 대결 리그'),
+    h('div', {class:'fxtog'}, tog(FX.sound, '🔊 소리 켜짐', '🔇 소리 꺼짐', 'hub:snd', 'sound'), tog(FX.vib, '📳 진동 켜짐', '📴 진동 꺼짐', 'hub:vib', 'vib')));
+}
+const msgEl = () => { const sh = S0.shake; S0.shake = false; return h('p', {class:'msg ' + S0.kind + (sh ? ' shake' : ''), role:'status'}, S0.msg); };
 
 function render(){
   const ae = document.activeElement, fid = ae && ae.id; let ss = null, se = null;
@@ -432,6 +517,7 @@ function render(){
   else if(!S0.code) renderHome(app);
   else renderRoom(app);
   if(fid){ const el = document.getElementById(fid); if(el && el !== document.activeElement){ try{ el.focus({preventScroll:true}); if(ss != null) el.setSelectionRange(ss, se); }catch(e){} } }
+  resumeAnimations();
   saveLocals();
 }
 H.render = render;
@@ -531,7 +617,7 @@ function renderGame(app){
     if(S0.botThinking === k) app.append(h('div', {class:'botline thinking'}, h('span', {class:'dots', 'aria-hidden':'true'}, h('i'), h('i'), h('i')), '봇이 생각 중…'));
     if(S0.botLog && S0.botLog.key === k && S0.botLog.items.length){
       const it = S0.botLog.items;
-      app.append(h('div', {class:'botlog', role:'status'}, ...it.map((t, i) => h('div', {class: i === it.length - 1 ? 'now' : 'old'}, (i === it.length - 1 ? '🤖 봇: ' : '· ') + t))));
+      app.append(h('div', {class:'botlog', role:'status'}, ...it.map((t, i) => h('div', {class: i === it.length - 1 ? 'now' + H.fresh('botlog' + S0.botLog.n) : 'old'}, (i === it.length - 1 ? '🤖 봇: ' : '· ') + t))));
     }
   }
   if(!done && r.req && r.req.key === k){
@@ -540,6 +626,7 @@ function renderGame(app){
       : H.panel(h('h2', {}, '상대가 새 판을 요청했어요'), h('p', {class:'muted small'}, '수락하면 지금 판은 기록 없이 끝나고 새로 시작해요.'), H.row(H.btn('수락', () => newMatch(r.gameId)), H.btn('거절', () => roomUpdate({req:null}), 'ghost'))));
   }
   const ff = r.ff && r.ff[k];
+  S0.curKey = k; S0.freshOK = S0.painted.has(k);
   let nodes;
   if(ff){ const w = H.other(ff.loser); nodes = H.panel(h('div', {class:'banner ' + (w === ctx.my ? 'win' : 'lose')}, w === ctx.my ? '승리!' : '패배'), h('p', {class:'muted center'}, ff.loser === ctx.my ? (ff.why === 'timeout' ? '시간 초과로 졌어요' : '기권했어요') : (ff.why === 'timeout' ? '상대가 시간 초과했어요' : '상대가 기권했어요')), H.btn('한 판 더', () => newMatch(r.gameId))); }
   else {
@@ -547,6 +634,7 @@ function renderGame(app){
     catch(e){ console.error(e); nodes = H.panel(h('p', {class:'msg err'}, '화면을 그리다 문제가 생겼어요. "새 판 요청"으로 다시 시작해 주세요.'), h('p', {class:'muted small'}, String(e && e.message))); }
   }
   [].concat(nodes).flat(Infinity).forEach(n => n && app.append(n));
+  S0.painted.add(k);
   app.append(msgEl());
   if(!done && !ff && !S0.solo){
     const idle = H.now() - (S0.lastChange[k] || H.now());
@@ -564,6 +652,8 @@ function renderGame(app){
 // ---------- ticking ----------
 setInterval(() => {
   const now = H.now();
+  { let soon = null; document.querySelectorAll('[data-deadline]').forEach(el => { const l = +el.getAttribute('data-deadline') - now; if(l > 0 && l <= 10000 && (soon == null || l < soon)) soon = l; });
+    if(soon != null){ const sec = Math.ceil(soon / 1000); if(S0.tickSec !== sec){ S0.tickSec = sec; H.sfx('tick'); } } }
   document.querySelectorAll('[data-deadline]').forEach(el => {
     const left = +el.getAttribute('data-deadline') - now;
     el.textContent = H.fmt(left); el.classList.toggle('warn', left < 30000);
@@ -582,9 +672,10 @@ setInterval(() => {
           const key = k, commit = () => {
             S0.botPending = false; S0.botThinking = null;
             if(curKey() !== key){ S0.botNext = Date.now() + 400; render(); return; }
-            const real = makeCtx('B'); patches.forEach(p => real.write(p));
+            const real = makeCtx('B'); patches.forEach(p => writeSeat(real.key + '-B', p));
+            if(!quiet) H.sfx('bot', 15);
             const text = H.botSay ? H.botSay(g.id, patches[patches.length - 1]) : null;
-            if(text){ S0.botLog = S0.botLog && S0.botLog.key === key ? S0.botLog : {key, items: []}; S0.botLog.items.push(text); S0.botLog.items = S0.botLog.items.slice(-3); }
+            if(text){ S0.botLog = S0.botLog && S0.botLog.key === key ? S0.botLog : {key, items: [], n: 0}; S0.botLog.items.push(text); S0.botLog.n++; S0.botLog.items = S0.botLog.items.slice(-3); }
             S0.botNext = Date.now() + 700; render();
           };
           const quiet = patches.every(p => p.ready != null && Object.keys(p).length === 1) || g.cat === 'speed' || g.cat === 'bonus' || g.id === 'lawn';

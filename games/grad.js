@@ -77,7 +77,7 @@ H.register({
       else out.push(H.panel(h('h2', {}, '상대가 낸 통의 색'), h('div', {class:'gr-row'}, box(sh === 3 ? 3 : sh, '?')), h('p', {class:'muted small'}, `${SHN[sh]} 색이에요. 내 통 하나로 응수하세요.`)), myRow(ctx, st.used[ctx.my], i => ctx.write({play: {[st.r]: i}})));
     }
     const opRow = h('div', {class:'gr-row'});
-    for(let i = 0; i < 7; i++){ const e = st.log.find(x => x.pos[ctx.op] === i); opRow.append(box(i, e ? String(e.v[ctx.op]) : '?', e ? 'used' : '')); }
+    for(let i = 0; i < 7; i++){ const e = st.log.find(x => x.pos[ctx.op] === i); opRow.append(box(i, e ? String(e.v[ctx.op]) : '?', e ? 'used flip' + H.fresh('ob' + i) : '')); }
     out.push(H.panel(h('p', {class:'muted small'}, '상대 통 (쓴 통은 숫자가 보여요)'), opRow));
     if(st.log.length){ const lg = h('div', {class:'log'}); [...st.log].reverse().forEach(e => lg.append(h('div', {}, `R${e.r} 나 ${e.v[ctx.my]} : 상대 ${e.v[ctx.op]} → ${e.w ? (e.w === ctx.my ? '내 점수' : '상대 점수') : '무승부'}`))); out.push(H.panel(h('h2', {}, '기록'), lg)); }
     return out;

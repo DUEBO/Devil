@@ -80,7 +80,7 @@ function draw(n, toks, staged, paths, onCell){
   Object.entries(paths || {}).forEach(([c, p]) => { if(!Array.isArray(p) || p.length < 1) return; const pts = p.map(([x, y]) => `${M + x * C + C / 2},${M + y * C + C / 2}`).join(' ');
     svg.append(S('polyline', {points:pts, fill:'none', stroke:PAL[c], 'stroke-width':10, 'stroke-linecap':'round', 'stroke-linejoin':'round', opacity:.85})); });
   const tok = (t, dashed) => { const cx = M + t.x * C + C / 2, cy = M + t.y * C + C / 2;
-    svg.append(S('circle', {cx, cy, r:15, fill:PAL[t.c], stroke: dashed ? '#fff' : '#0007', 'stroke-width': dashed ? 2.5 : 1, 'stroke-dasharray': dashed ? '4 3' : null}));
+    svg.append(S('circle', {class: dashed ? null : 'pop' + H.fresh('t' + t.x + ',' + t.y), cx, cy, r:15, fill:PAL[t.c], stroke: dashed ? '#fff' : '#0007', 'stroke-width': dashed ? 2.5 : 1, 'stroke-dasharray': dashed ? '4 3' : null}));
     svg.append(S('text', {x:cx, y:cy + 5, 'text-anchor':'middle', 'font-size':14, 'font-weight':700, fill: DARKTXT.has(t.c) ? '#111' : '#fff'}, String(t.c + 1))); };
   toks.forEach(t => tok(t)); (staged || []).forEach(t => tok(t, true));
   if(onCell) svg.addEventListener('click', e => { const [sx, sy] = H.svgXY(svg, e, W, W); const x = Math.floor((sx - M) / C), y = Math.floor((sy - M) / C); if(x >= 0 && y >= 0 && x < n && y < n) onCell(x, y); });

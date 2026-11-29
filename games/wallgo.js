@@ -78,12 +78,13 @@ function draw(st, ctx, sel, dsts, edges, onCell, onEdge){
   for(let y = 0; y < N; y++) for(let x = 0; x < N; x++) svg.append(S('rect', {x:M + x * C + 1, y:M + y * C + 1, width:C - 2, height:C - 2, rx:4, fill:'var(--cell)'}));
   (dsts || []).forEach(([x, y]) => svg.append(S('circle', {cx:M + x * C + C / 2, cy:M + y * C + C / 2, r:6, fill:'var(--accent)', opacity:.7})));
   st.walls.forEach(k => { const [t, xs, ys] = k.split(','), x = +xs, y = +ys;
-    if(t === 'v') svg.append(S('line', {x1:M + (x + 1) * C, y1:M + y * C + 2, x2:M + (x + 1) * C, y2:M + (y + 1) * C - 2, stroke:'#e9eef4', 'stroke-width':5, 'stroke-linecap':'round'}));
-    else svg.append(S('line', {x1:M + x * C + 2, y1:M + (y + 1) * C, x2:M + (x + 1) * C - 2, y2:M + (y + 1) * C, stroke:'#e9eef4', 'stroke-width':5, 'stroke-linecap':'round'})); });
+    if(t === 'v') svg.append(S('line', {class:'grow' + H.fresh('w' + k), x1:M + (x + 1) * C, y1:M + y * C + 2, x2:M + (x + 1) * C, y2:M + (y + 1) * C - 2, stroke:'#e9eef4', 'stroke-width':5, 'stroke-linecap':'round'}));
+    else svg.append(S('line', {class:'grow' + H.fresh('w' + k), x1:M + x * C + 2, y1:M + (y + 1) * C, x2:M + (x + 1) * C - 2, y2:M + (y + 1) * C, stroke:'#e9eef4', 'stroke-width':5, 'stroke-linecap':'round'})); });
   st.ps.forEach((p, i) => {
     const cx = M + p.x * C + C / 2, cy = M + p.y * C + C / 2, f = COL[p.o];
-    if(p.t === 'c') svg.append(S('circle', {cx, cy, r:13, fill:f, stroke: sel === i ? '#fff' : 'none', 'stroke-width':3}));
-    else svg.append(S('rect', {x:cx - 12, y:cy - 12, width:24, height:24, rx:3, fill:f, stroke: sel === i ? '#fff' : 'none', 'stroke-width':3}));
+    const fr = 'drop' + H.fresh('p' + i + '@' + p.x + ',' + p.y);
+    if(p.t === 'c') svg.append(S('circle', {class:fr, cx, cy, r:13, fill:f, stroke: sel === i ? '#fff' : 'none', 'stroke-width':3}));
+    else svg.append(S('rect', {class:fr, x:cx - 12, y:cy - 12, width:24, height:24, rx:3, fill:f, stroke: sel === i ? '#fff' : 'none', 'stroke-width':3}));
   });
   if(st.last) svg.append(S('circle', {cx:M + st.last.x * C + C / 2, cy:M + st.last.y * C + C / 2, r:3, fill:'#0f141b'}));
   (edges || []).forEach(k => { const [t, xs, ys] = k.split(','), x = +xs, y = +ys;

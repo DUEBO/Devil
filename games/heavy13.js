@@ -58,7 +58,7 @@ H.register({
   render(ctx){
     const g = replay(ctx.m, ctx.docs), L = ctx.L, my = ctx.my, op = ctx.op, out = [];
     out.push(H.scoreBar(ctx, g.pen, g.over ? '끝 · 벌점' : `${g.r} / 14 라운드 · 벌점`));
-    const peds = h('div', {class:'h13-peds'}, ...COLS.map(c => h('div', {class:'h13-ped', style:{borderColor:CC[c]}}, h('span', {style:{color:CC[c], fontWeight:700}}, CN[c]), h('span', {class:'h13-sum'}, String(H.sum(g.ped[c]))), h('div', {class:'row', style:{justifyContent:'center'}}, ...g.ped[c].map(v => h('span', {class:'h13-rock'}, String(v)))))));
+    const peds = h('div', {class:'h13-peds'}, ...COLS.map(c => h('div', {class:'h13-ped', style:{borderColor:CC[c]}}, h('span', {style:{color:CC[c], fontWeight:700}}, CN[c]), h('span', {class:'h13-sum'}, String(H.sum(g.ped[c]))), h('div', {class:'row', style:{justifyContent:'center'}}, ...g.ped[c].map((v, i) => h('span', {class:'h13-rock' + (i === g.ped[c].length - 1 && g.log.length && g.log[g.log.length - 1].evs.some(e => e.col === c && !e.pass) ? ' drop' + H.fresh('rk' + g.log.length + c) : '')}, String(v)))))));
     const lastLog = g.log[g.log.length - 1];
     const evText = ev => ev.map(e => `${e.x === my ? '나' : '상대'}: ` + (e.pass ? '패스' : `${CN[e.col]}에 ${e.c}` + (e.took ? ` → 바위 ${e.took}개 가져감` : ''))).join(' · ');
     if(g.over){ out.push(H.result(ctx, g.winner, `벌점 나 ${g.pen[my]} : 상대 ${g.pen[op]} (적을수록 좋아요)`), peds); return out; }

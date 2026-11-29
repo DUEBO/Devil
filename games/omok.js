@@ -55,7 +55,7 @@ function boardSvg(st, marks, onTap){
   [[3,3],[11,3],[7,7],[3,11],[11,11]].forEach(([x, y]) => svg.append(S('circle', {cx:M + x * ST, cy:M + y * ST, r:2.4, fill:'#5b3d1e'})));
   const last = new Set((st.last || []).map(p => p.x + ',' + p.y));
   for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){ const w = st.board[y][x]; if(!w) continue; const cx = M + x * ST, cy = M + y * ST;
-    svg.append(S('circle', {cx, cy, r:8.6, fill: w === 'A' ? '#121212' : '#f7f4ee', stroke: w === 'A' ? '#000' : '#9a8f80', 'stroke-width':.8}));
+    svg.append(S('circle', {cx, cy, r:8.6, class:'drop' + H.fresh('st' + x + ',' + y), fill: w === 'A' ? '#121212' : '#f7f4ee', stroke: w === 'A' ? '#000' : '#9a8f80', 'stroke-width':.8}));
     if(last.has(x + ',' + y)) svg.append(S('circle', {cx, cy, r:2.6, fill:'#e0783a'})); }
   (marks || []).forEach(([x, y], i) => { const cx = M + x * ST, cy = M + y * ST; svg.append(S('circle', {cx, cy, r:8.6, fill:'none', stroke:'#e0783a', 'stroke-width':2.2})); svg.append(S('text', {x:cx, y:cy + 3.8, 'text-anchor':'middle', 'font-size':11, 'font-weight':700, fill:'#7a2f06'}, String(i + 1))); });
   if(onTap) svg.addEventListener('click', e => { const [sx, sy] = H.svgXY(svg, e, W, W); const x = Math.round((sx - M) / ST), y = Math.round((sy - M) / ST); if(inB(x, y)) onTap(x, y); });
