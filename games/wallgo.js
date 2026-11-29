@@ -43,7 +43,7 @@ function territory(ps, walls){
 function replay(m, docs){
   const first = m % 2 === 1 ? 'A' : 'B';
   const acts = H.merge(docs.A.acts, docs.B.acts);
-  const ps = initial(), walls = new Set(); let i = 0, over = null, last = null;
+  const ps = initial(), walls = new Set(), wallBy = {}; let i = 0, over = null, last = null;
   const actor = k => (k % 2 === 0 ? first : H.other(first));
   for(; i < acts.length; i++){
     const a = acts[i];
@@ -57,7 +57,7 @@ function replay(m, docs){
     if(!a.w && canWallAny(ps, walls, a.by)) break;
     ps[a.p] = {...ps[a.p], x:a.x, y:a.y};
     const avail = edgesAround(walls, a.x, a.y);
-    if(a.w){ if(!validEdge(a.w) || !avail.includes(a.w)) break; walls.add(a.w); }
+    if(a.w){ if(!validEdge(a.w) || !avail.includes(a.w)) break; walls.add(a.w); wallBy[a.w] = a.by; }
     else if(avail.length) break;
     last = {x:a.x, y:a.y, w:a.w};
     const regs = regions(ps, walls);
@@ -69,7 +69,7 @@ function replay(m, docs){
     }
     if(i - 3 >= MAXM){ over = {...territory(ps, walls), capped:true}; i++; break; }
   }
-  return {ps, walls, n: i, turn: actor(i), phase: i < 4 ? 'place' : 'move', over, last};
+  return {ps, walls, wallBy, n: i, turn: actor(i), phase: i < 4 ? 'place' : 'move', over, last};
 }
 H.wallTest = {replay, dests, regions, edgesAround, canWallAny};
 
@@ -81,8 +81,10 @@ function draw(st, ctx, sel, dsts, edges, onCell, onEdge){
     const a = t === 'v' ? {x1:M + (x + 1) * C, y1:M + y * C + 2, x2:M + (x + 1) * C, y2:M + (y + 1) * C - 2} : {x1:M + x * C + 2, y1:M + (y + 1) * C, x2:M + (x + 1) * C - 2, y2:M + (y + 1) * C};
     const wg = S('g', {class:'grow' + H.fresh('w' + k)});
     wg.append(S('line', {x1:a.x1 + 1.5, y1:a.y1 + 2.5, x2:a.x2 + 1.5, y2:a.y2 + 2.5, stroke:'rgba(0,0,0,.45)', 'stroke-width':6, 'stroke-linecap':'round'}));
-    wg.append(S('line', {...a, stroke:'#c9d3de', 'stroke-width':6, 'stroke-linecap':'round'}));
-    wg.append(S('line', {...a, stroke:'#ffffff', 'stroke-width':2, 'stroke-linecap':'round', transform: t === 'v' ? 'translate(-1.2,0)' : 'translate(0,-1.2)'}));
+    const owner = st.wallBy && st.wallBy[k], wc = owner ? COL[owner] : '#c9d3de', isNew = st.last && st.last.w === k;
+    if(isNew) wg.append(S('line', {...a, stroke: wc, 'stroke-width':13, 'stroke-linecap':'round', opacity:.35, class:'wglow'}));
+    wg.append(S('line', {...a, stroke: wc, 'stroke-width':6, 'stroke-linecap':'round'}));
+    wg.append(S('line', {...a, stroke:'rgba(255,255,255,.75)', 'stroke-width':1.8, 'stroke-linecap':'round', transform: t === 'v' ? 'translate(-1.2,0)' : 'translate(0,-1.2)'}));
     svg.append(wg); });
   st.ps.forEach((p, i) => {
     const cx = M + p.x * C + C / 2, cy = M + p.y * C + C / 2, f = COL[p.o];
@@ -116,7 +118,7 @@ H.register({
     if(L.n !== st.n){ L.n = st.n; L.sel = null; L.dest = null; }
     const nAct = st.n;
     const writeAct = a => ctx.write({acts: {[nAct]: a}});
-    const legend = H.row(h('span', {class:'pill'}, h('span', {style:{color:COL[ctx.my]}}, '■ ●'), ' 나'), h('span', {class:'pill'}, h('span', {style:{color:COL[ctx.op]}}, '■ ●'), ' 상대'));
+    const legend = H.row(h('span', {class:'pill'}, h('span', {style:{color:COL[ctx.my]}}, '■ ● ┃'), ' 내 말·벽'), h('span', {class:'pill'}, h('span', {style:{color:COL[ctx.op]}}, '■ ● ┃'), ' 상대 말·벽'), h('span', {class:'pill'}, '반짝임 = 방금 세운 벽'));
     if(st.over){
       const o = st.over;
       out.push(H.result(ctx, o.winner, (o.capped ? '100수가 지나 확정된 영역으로 판정했어요. ' : '') + `영역 나 ${o.sc[ctx.my]}칸 · 상대 ${o.sc[ctx.op]}칸`));

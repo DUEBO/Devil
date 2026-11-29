@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0f141b">
 <title>데블스플랜 게임</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -158,6 +158,8 @@ body.hurry::after{opacity:1}
   body.hurry .timer.mine .tt{animation:beatt 1s infinite}
   body.hurry5 .timer.mine .tt{animation:beatt .5s infinite}
 }
+@media (prefers-reduced-motion:no-preference){.wglow{animation:wglow 1.2s ease-in-out infinite}}
+@keyframes wglow{0%,100%{opacity:.15}50%{opacity:.6}}
 @keyframes edge{0%,100%{opacity:.35}50%{opacity:1}}
 @keyframes beatt{0%,100%{transform:scale(1)}15%{transform:scale(1.18)}30%{transform:scale(1)}}
 .tbl{overflow-x:auto}
@@ -171,32 +173,32 @@ body.hurry::after{opacity:1}
 
 <div id="app"><p style="color:#93a0b0">불러오는 중…</p></div>
 
-<script src="core.js"></script>
-<script src="games/eq.js"></script>
-<script src="games/omok.js"></script>
-<script src="games/mpoker.js"></script>
-<script src="games/cubes.js"></script>
-<script src="games/rects.js"></script>
-<script src="games/lawn.js"></script>
-<script src="games/abingo.js"></script>
-<script src="games/hword.js"></script>
-<script src="games/hitstay.js"></script>
-<script src="games/wallgo.js"></script>
-<script src="games/grad.js"></script>
-<script src="games/tower.js"></script>
-<script src="games/heavy13.js"></script>
-<script src="games/piggy.js"></script>
-<script src="games/pieces.js"></script>
-<script src="games/diff.js"></script>
-<script src="games/scode.js"></script>
-<script src="games/fence.js"></script>
-<script src="games/sym.js"></script>
-<script src="games/flags.js"></script>
-<script src="games/magic.js"></script>
-<script src="games/cjanggi.js"></script>
-<script src="games/clink.js"></script>
-<script src="games/bots.js"></script>
-<script src="firebase-config.js"></script>
-<script type="module" src="fb.js"></script>
+<script src="core.js?v=202611290230"></script>
+<script src="games/eq.js?v=202611290230"></script>
+<script src="games/omok.js?v=202611290230"></script>
+<script src="games/mpoker.js?v=202611290230"></script>
+<script src="games/cubes.js?v=202611290230"></script>
+<script src="games/rects.js?v=202611290230"></script>
+<script src="games/lawn.js?v=202611290230"></script>
+<script src="games/abingo.js?v=202611290230"></script>
+<script src="games/hword.js?v=202611290230"></script>
+<script src="games/hitstay.js?v=202611290230"></script>
+<script src="games/wallgo.js?v=202611290230"></script>
+<script src="games/grad.js?v=202611290230"></script>
+<script src="games/tower.js?v=202611290230"></script>
+<script src="games/heavy13.js?v=202611290230"></script>
+<script src="games/piggy.js?v=202611290230"></script>
+<script src="games/pieces.js?v=202611290230"></script>
+<script src="games/diff.js?v=202611290230"></script>
+<script src="games/scode.js?v=202611290230"></script>
+<script src="games/fence.js?v=202611290230"></script>
+<script src="games/sym.js?v=202611290230"></script>
+<script src="games/flags.js?v=202611290230"></script>
+<script src="games/magic.js?v=202611290230"></script>
+<script src="games/cjanggi.js?v=202611290230"></script>
+<script src="games/clink.js?v=202611290230"></script>
+<script src="games/bots.js?v=202611290230"></script>
+<script src="firebase-config.js?v=202611290230"></script>
+<script type="module" src="fb.js?v=202611290230"></script>
 </body>
 </html>
