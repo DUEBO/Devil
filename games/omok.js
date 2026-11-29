@@ -80,6 +80,11 @@ H.register({
       h('div', {class:'sc' + (ctx.my === 'A' ? ' me' : '')}, h('span', {}, h('span', {class:'stone A'}), ' 흑', ctx.my === 'A' ? ' (나)' : ''), h('b', {}, st.result ? '' : av.A + 'P')),
       h('div', {class:'sc-mid muted small'}, sg ? `R${sg.r}` : ''),
       h('div', {class:'sc' + (ctx.my === 'B' ? ' me' : '')}, h('span', {}, h('span', {class:'stone B'}), ' 백', ctx.my === 'B' ? ' (나)' : ''), h('b', {}, st.result ? '' : av.B + 'P'))));
+    if(!st.result && st.log.length){
+      const e = st.log[st.log.length - 1], mine = i => ctx.my === 'A' ? e.bA[i] : e.bB[i], theirs = i => ctx.my === 'A' ? e.bB[i] : e.bA[i];
+      const gate = H.ack(ctx, 'r', st.log.length, h('h2', {}, `${e.r}라운드 결과`), ...e.ws.map((w, i) => h('p', {}, `${i + 1}번 점: 나 ${mine(i)} : 상대 ${theirs(i)} → ${w === ctx.my ? '내 돌' : '상대 돌'}`)));
+      if(gate){ out.push(gate, boardSvg(st, [])); return out; }
+    }
     if(st.result){
       const R = st.result;
       out.push(H.result(ctx, R.type === 'omok' ? R.winner : null, R.type === 'full' ? '이어진 빈 세 점이 더 없어요.' : `오목 개수 흑 ${R.cA} · 백 ${R.cB}`));

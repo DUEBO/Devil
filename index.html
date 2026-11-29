@@ -88,6 +88,15 @@ details.rules ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:co
 .rc-mid{display:flex;flex-direction:column;align-items:center}
 .badge.live{background:var(--accent)}
 .gstat{color:var(--accent);font-family:var(--f-num)}
+.botline{background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:8px 12px;font-size:14px;display:flex;align-items:center;gap:8px}
+.botline.thinking{border-color:var(--line);color:var(--muted)}
+.dots{display:inline-flex;gap:3px}.dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);display:block}
+@media (prefers-reduced-motion:no-preference){.dots i{animation:blink 1s infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}}
+@keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+.botlog{background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:8px 12px;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.botlog .old{color:var(--muted);font-size:13px}
+.ackp{border-color:var(--accent)}
+.ackhead{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.05em}
 .tbl{overflow-x:auto}
 .tbl table{border-collapse:collapse;font-size:13px;width:100%}
 .tbl td,.tbl th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:center;font-variant-numeric:tabular-nums}

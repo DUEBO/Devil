@@ -62,7 +62,12 @@ H.register({
     const lastLog = g.log[g.log.length - 1];
     const evText = ev => ev.map(e => `${e.x === my ? '나' : '상대'}: ` + (e.pass ? '패스' : `${CN[e.col]}에 ${e.c}` + (e.took ? ` → 바위 ${e.took}개 가져감` : ''))).join(' · ');
     if(g.over){ out.push(H.result(ctx, g.winner, `벌점 나 ${g.pen[my]} : 상대 ${g.pen[op]} (적을수록 좋아요)`), peds); return out; }
-    if(lastLog) out.push(H.note(`지난 라운드: ${evText(lastLog.evs)}`));
+    if(lastLog){
+      const pvl = x => `${lastLog.pk[x].c} (${lastLog.pk[x].k === 'W' ? '레인보우→' + CN[lastLog.pk[x].col] : CN[lastLog.pk[x].k]})`;
+      const gate = H.ack(ctx, 'r', g.log.length, h('h2', {}, `${lastLog.r}라운드 결과`), h('p', {}, `공개: 나 ${pvl(my)} · 상대 ${pvl(op)}`), h('p', {}, evText(lastLog.evs)));
+      if(gate){ out.push(gate, peds); return out; }
+      out.push(H.note(`지난 라운드: ${evText(lastLog.evs)}`));
+    }
     out.push(peds);
     out.push(H.note(`선공: ${g.leader === my ? '나' : '상대'} · 패스 ${g.passUsed[my] ? '사용함' : '남음'} (상대 ${g.passUsed[op] ? '사용함' : '남음'})`));
     if(g.stage === 'pick'){

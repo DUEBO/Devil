@@ -85,6 +85,11 @@ H.register({
     const last = g.log[g.log.length - 1];
     if(last) out.push(H.note(`지난 판(${last.hn}): ${last.w ? (last.w === my ? '내가' : '상대가') + ` ${last.pot}칩 획득` : '판돈을 나눴어요'} · ${last.why}` + (last.show ? ` · 합 나 ${last.sum[my]} / 상대 ${last.sum[op]} (한계 ${last.limit})` : '')));
     if(g.over){ out.push(H.result(ctx, g.winner, `칩 나 ${g.chips[my]} : 상대 ${g.chips[op]}`)); return out; }
+    if(last){
+      const gate = H.ack(ctx, 'h', g.log.length, h('h2', {}, `${last.hn}판 결과`), h('p', {}, last.w ? (last.w === my ? `내가 판돈 ${last.pot}칩을 가져왔어요` : `상대가 판돈 ${last.pot}칩을 가져갔어요`) : '판돈을 나눴어요'), H.note(last.why + ` · 한계 ${last.limit}`),
+        last.show ? h('p', {}, `내 카드 ${last.all[my].join(', ')} = ${last.sum[my]}`) : null, last.show ? h('p', {}, `상대 카드 ${last.all[op].join(', ')} = ${last.sum[op]}`) : null);
+      if(gate){ out.push(gate); return out; }
+    }
     const hp = x => (ctx.docs[x].hs && ctx.docs[x].hs[g.hn]) || {};
     const wr = patch => ctx.write({hs: {[g.hn]: patch}});
     const myHits = g.hits ? g.hits[my] : [], opHits = g.hits ? g.hits[op] : [];

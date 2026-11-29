@@ -441,3 +441,38 @@ bot('abingo', ctx => {
   ctx.write({place: pl}); return true;
 });
 })();
+
+// ---------- what the bot just did, in one sentence (shown in solo mode) ----------
+(() => {
+const H = HUB;
+const leaf = o => { while(o && typeof o === 'object' && !Array.isArray(o)){ const ks = Object.keys(o); if(ks.length !== 1) break; const v = o[ks[0]]; if(!v || typeof v !== 'object' || Array.isArray(v)) break; o = v; } return o; };
+const CN = {b:'흑', w:'백'}, CARD = {R:'쥐', H:'말', M:'원숭이', E:'코끼리', G:'기린'};
+H.botSay = (gid, p) => {
+  if(!p) return null;
+  const top = Object.keys(p)[0], x = leaf(p[top]);
+  switch(gid){
+    case 'eq': return top === 'ready' ? '비밀 수식을 정했어요. 이제 추리를 시작하세요.' : top === 'guesses' ? '이번 차례 추측을 냈어요.' : null;
+    case 'omok': return top === 'picks' ? '세 점을 골랐어요. 주황 고리를 보고 입찰하세요.' : top === 'bids' ? '몰래 입찰했어요.' : null;
+    case 'wallgo': return x.t === 'place' ? `사각 말을 놓았어요 (${x.x + 1}열 ${x.y + 1}행).` : x.t === 'move' ? `말을 ${x.x + 1}열 ${x.y + 1}행으로 옮기고 ` + (x.w ? '벽을 세웠어요.' : '벽 없이 끝냈어요.') : null;
+    case 'grad': return top === 'arr' ? '숫자 배치를 마쳤어요.' : top === 'play' ? '통을 골랐어요.' : null;
+    case 'tower': return x.bid != null ? `"${x.bid}번이면 돼요"라고 불렀어요.` : x.under != null ? (x.under ? `${x.under}번으로 낮춰 불렀어요. 봇이 풀어요.` : '넘겼어요. 처음 부른 사람이 풀어요.') : x.sol ? `${x.sol.length}번 움직여 풀이를 냈어요.` : x.giveup ? '풀이를 포기했어요.' : null;
+    case 'heavy13': return top === 'pk' ? '숫자 카드와 칩을 골랐어요.' : top === 'dec' ? (x === 'pass' || p.dec && Object.values(p.dec)[0] === 'pass' ? '이번엔 패스했어요.' : '바위를 놓았어요.') : null;
+    case 'piggy': return x.t === 'ans' ? `답: 저금통 안에 ${x.n}개` : x.t === 'ch' ? '의심했어요! 저금통을 열어요.' : x.t === 'ok' ? '통과했어요.' : x.t === 'add' ? `흑 ${x.b}개, 백 ${x.w}개를 넣었어요.` : null;
+    case 'hitstay': {
+      const h = leaf(p.hs), a = h && h.t ? h : null;
+      if(a) return a.t === 'check' ? '체크.' : a.t === 'call' ? '콜.' : a.t === 'fold' ? '포기했어요.' : a.t === 'raise' ? `${a.r}칩 레이즈!` : null;
+      const v = p.hs && Object.values(p.hs)[0];
+      if(v && v.rv != null) return '카드 한 장을 공개했어요.';
+      if(v && v.dr) return Object.values(v.dr)[0] === 'H' ? 'HIT! 한 장 더 받았어요.' : 'STAY.';
+      return null;
+    }
+    case 'cjanggi': return top === 'ord' ? '카드 순서를 정했어요.' : top === 'mv' ? (x.pass ? '움직일 수 있는 말이 없어 패스했어요.' : `말을 ${x.f[0] + 1}열 ${x.f[1] + 1}행에서 ${x.t[0] + 1}열 ${x.t[1] + 1}행으로 옮겼어요.`) : null;
+    case 'clink': return x.t === 'place' ? `칸 ${x.cells.length}개를 놓았어요.` : x.t === 'claim' ? '불가능 선언! 연결 경로를 증명하세요.' : x.t === 'proof' ? '연결 경로를 증명했어요.' : x.t === 'concede' ? '증명을 포기했어요.' : null;
+    case 'abingo': return top === 'bid' ? '몰래 입찰했어요.' : top === 'place' ? '도형 배치를 마쳤어요.' : null;
+    case 'mpoker': return top === 'pick' ? '카드 두 장을 골랐어요.' : null;
+    case 'diff': case 'flags': return top === 'sub' ? '답을 냈어요.' : null;
+    case 'lawn': return top === 'fin' ? `${p.score}점으로 끝냈어요.` : null;
+    default: return top === 'done' ? '문제를 풀었어요!' : top === 'gu' ? '이번 문제를 놓쳤어요.' : null;
+  }
+};
+})();

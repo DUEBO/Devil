@@ -102,6 +102,10 @@ H.register({
     const lastH = sr.hist[sr.hist.length - 1];
     if(lastH) out.push(H.note(`지난 라운드: ${lastH.winner === ctx.my ? '내 점수' : '상대 점수'} · ${lastH.why}`));
     if(sr.over){ out.push(H.result(ctx, sr.winner, `최종 ${sr.sc[ctx.my]} : ${sr.sc[ctx.op]}`)); if(lastH) out.push(draw(lastH.n, tokensOf(lastH.acts), null, lastH.proof)); return out; }
+    if(lastH){
+      const gate = H.ack(ctx, 'r', sr.hist.length, h('h2', {}, `${sr.hist.length}라운드: ${lastH.winner === ctx.my ? '내 점수!' : '상대 점수'}`), h('p', {}, lastH.why), draw(lastH.n, tokensOf(lastH.acts), null, lastH.proof));
+      if(gate){ out.push(gate); return out; }
+    }
     const g = sr.g, r = sr.r, toks = tokensOf(g.acts);
     const key = `r${r}-${g.i}`; if(L.key !== key){ L.key = key; L.stage = []; L.paths = {}; L.pc = null; L.t0 = H.now(); }
     const write = a => ctx.write({ac: {[r]: {[g.i]: a}}});

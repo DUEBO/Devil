@@ -73,6 +73,10 @@ H.register({
     const last = g.log[g.log.length - 1];
     if(last) out.push(H.note(`지난 탑: ${last.ex === my ? '내가' : '상대가'} ${last.n}번에 ${last.ok ? '성공' : '실패'} (${last.ok ? '+' : '−'}${last.pts}) · 실제 최소 ${last.min}번`));
     if(g.over){ out.push(H.result(ctx, g.winner, `점수 나 ${g.sc[my]} : 상대 ${g.sc[ctx.op]}`)); return out; }
+    if(last){
+      const gate = H.ack(ctx, 'r', g.log.length, h('h2', {}, `${last.r}번째 탑 결과`), h('p', {}, `${last.ex === my ? '내가' : '상대가'} ${last.n}번 안에 ${last.ok ? '성공' : '실패'} (${last.ok ? '+' : '−'}${last.pts}점)`), H.note(`실제 최소 이동 ${last.min}번 · 목표 값 ${last.target}`));
+      if(gate){ out.push(gate); return out; }
+    }
     const tk = `t${g.r}-${g.stage}`; L[tk] = L[tk] || H.now();
     const wr = patch => ctx.write({tw: {[g.r]: patch}});
     const head = H.panel(h('div', {class:'split'}, h('h2', {}, `목표 값 ${g.pz.target}`), H.timer(L[tk] + (g.stage === 'bid' ? 300000 : 120000))), H.note(`높이 7 · 지금 탑: ${exprText(g.pz.start)}`));

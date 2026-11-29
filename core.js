@@ -86,6 +86,14 @@ H.result = (ctx, w, sub, label) => {
   H.record(ctx.key, w);
   return H.panel(h('div', {class:'banner ' + k}, label || {win:'승리!', lose:'패배', draw:'무승부'}[k]), sub ? h('p', {class:'muted center'}, sub) : null, H.btn('한 판 더', () => ctx.rematch()));
 };
+// Round-result checkpoint: when `count` grows, show the result and wait for "확인 · 다음" before the next input.
+H.ack = (ctx, name, count, ...content) => {
+  const k = 'ack_' + name;
+  if(ctx.L[k] == null) ctx.L[k] = Math.max(0, count - 1);
+  if(ctx.L[k] > count){ ctx.L[k] = count; return null; }
+  if(count <= ctx.L[k]) return null;
+  return h('div', {class:'panel ackp'}, h('span', {class:'ackhead'}, '결과'), ...content, H.btn('확인 · 다음', () => { ctx.L[k] = count; ctx.render(); window.scrollTo(0, 0); }));
+};
 H.scoreBar = (ctx, sc, label) => h('div', {class:'scorebar'},
   h('div', {class:'sc me'}, h('span', {}, '나'), h('b', {}, String(sc[ctx.my]))),
   h('div', {class:'sc-mid muted small'}, label || ''),
@@ -518,7 +526,14 @@ function renderGame(app){
     H.btn('← 목록', toLobby, 'ghost sm'),
     h('div', {class:'gtitle'}, h('h2', {}, g.name), h('span', {class:'badge ' + g.cat}, H.CAT[g.cat])),
     H.btn(done || S0.solo ? '새 판' : '새 판 요청', requestRematch, 'ghost sm', !done && !!(r.req && r.req.key === k))));
-  if(S0.solo) app.append(h('p', {class:'muted small center'}, `🤖 봇(${levelName()})과 대결 중 · 화면의 "상대"는 봇이에요`));
+  if(S0.solo){
+    app.append(h('p', {class:'muted small center'}, `🤖 봇(${levelName()})과 대결 중 · 화면의 "상대"는 봇이에요`));
+    if(S0.botThinking === k) app.append(h('div', {class:'botline thinking'}, h('span', {class:'dots', 'aria-hidden':'true'}, h('i'), h('i'), h('i')), '봇이 생각 중…'));
+    if(S0.botLog && S0.botLog.key === k && S0.botLog.items.length){
+      const it = S0.botLog.items;
+      app.append(h('div', {class:'botlog', role:'status'}, ...it.map((t, i) => h('div', {class: i === it.length - 1 ? 'now' : 'old'}, (i === it.length - 1 ? '🤖 봇: ' : '· ') + t))));
+    }
+  }
   if(!done && r.req && r.req.key === k){
     app.append(r.req.by === ctx.my
       ? H.panel(h('p', {}, '상대에게 새 판을 요청했어요. 수락하면 지금 판은 기록 없이 끝나요.'), H.btn('요청 취소', () => roomUpdate({req:null}), 'ghost sm'))
@@ -559,9 +574,23 @@ setInterval(() => {
     if(g.tick){ try{ g.tick(makeCtx()); }catch(e){ console.error(e); } }
     if(S0.solo && !isDone(S0.room, k) && !(S0.room.ff && S0.room.ff[k])){
       if(g.tick){ try{ g.tick(makeCtx('B')); }catch(e){ console.error(e); } }
-      if(g.bot && Date.now() >= (S0.botNext || 0)){
-        let acted = false; try{ acted = g.bot(makeCtx('B')); }catch(e){ console.error(e); }
-        S0.botNext = Date.now() + (acted ? 900 + Math.random() * 1400 : 400);
+      if(g.bot && !S0.botPending && Date.now() >= (S0.botNext || 0)){
+        const bc = makeCtx('B'), patches = [];
+        bc.write = p => { patches.push(p); return Promise.resolve(true); };
+        let acted = false; try{ acted = g.bot(bc); }catch(e){ console.error(e); }
+        if(acted && patches.length){
+          const key = k, commit = () => {
+            S0.botPending = false; S0.botThinking = null;
+            if(curKey() !== key){ S0.botNext = Date.now() + 400; render(); return; }
+            const real = makeCtx('B'); patches.forEach(p => real.write(p));
+            const text = H.botSay ? H.botSay(g.id, patches[patches.length - 1]) : null;
+            if(text){ S0.botLog = S0.botLog && S0.botLog.key === key ? S0.botLog : {key, items: []}; S0.botLog.items.push(text); S0.botLog.items = S0.botLog.items.slice(-3); }
+            S0.botNext = Date.now() + 700; render();
+          };
+          const quiet = patches.every(p => p.ready != null && Object.keys(p).length === 1) || g.cat === 'speed' || g.cat === 'bonus' || g.id === 'lawn';
+          if(quiet) commit();
+          else { S0.botPending = true; S0.botThinking = key; render(); setTimeout(commit, 1200 + Math.random() * 1300); }
+        } else S0.botNext = Date.now() + 400;
       }
     }
     const idle = H.now() - (S0.lastChange[k] || H.now());

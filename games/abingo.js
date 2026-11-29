@@ -44,6 +44,12 @@ H.register({
     const grid = (fill) => { const g = h('div', {class:'ab-grid'}); bd.forEach((s, i) => g.append(h('div', {class:'ab-cell' + (fill && fill[i] ? ' on' : ''), style:{color:SC[s]}}, SH[s]))); return g; };
     const invRow = inv => h('div', {class:'row'}, ...SH.map((s, i) => h('span', {class:'pill', style:{color:SC[i]}}, `${s} ${inv[i]}`)));
     out.push(H.row(H.pill(`내 코인 ${st.coins[my]}`, true), H.pill(`상대 코인 ${st.coins[op]}`)));
+    const bothPlaced = st.r > 7 && vPlace(ctx.me.place, bd, st.inv[my]) && vPlace(ctx.opp.place, bd, st.inv[op]);
+    if(st.log.length && !bothPlaced){
+      const e = st.log[st.log.length - 1], m = my === 'A' ? e.a : e.b, o = my === 'A' ? e.b : e.a, gm = my === 'A' ? e.gA : e.gB, go = my === 'A' ? e.gB : e.gA;
+      const gate = H.ack(ctx, 'r', st.log.length, h('h2', {}, `${e.r}라운드 결과`), h('p', {}, `나: ${SH[m.s]}에 ${m.b}코인 → ${gm}개 획득`), h('p', {}, `상대: ${SH[o.s]}에 ${o.b}코인 → ${go}개 획득`));
+      if(gate){ out.push(gate); return out; }
+    }
     if(st.r <= 7){
       const mine = my === 'A' ? st.okA : st.okB, theirs = my === 'A' ? st.okB : st.okA;
       L.s = L.s ?? null; L.b = L.b ?? 1;

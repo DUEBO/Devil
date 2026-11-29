@@ -103,6 +103,11 @@ H.register({
     const sr = series(ctx.m, ctx.docs), L = ctx.L, out = [];
     out.push(H.scoreBar(ctx, sr.wins, sr.over ? '끝' : `${sr.k}번째 게임`));
     if(sr.over){ out.push(H.result(ctx, sr.winner, `게임 승수 나 ${sr.wins[ctx.my]} : 상대 ${sr.wins[ctx.op]}`)); if(sr.g) out.push(draw(sr.g.ps)); return out; }
+    if(sr.games.length){
+      const gw = sr.games[sr.games.length - 1];
+      const gate = H.ack(ctx, 'g', sr.games.length, h('h2', {}, `${sr.games.length}번째 게임: ${gw === ctx.my ? '내 승리!' : '상대 승리'}`), H.note(`게임 승수 나 ${sr.wins[ctx.my]} : 상대 ${sr.wins[ctx.op]} · 3전 2선승`));
+      if(gate){ out.push(gate); return out; }
+    }
     const g = sr.g, k = sr.k;
     out.push(H.note(`이번 게임 선공: ${sr.first === ctx.my ? '나' : '상대'} · 나는 ${ctx.my === 'A' ? '아래쪽 주황' : '위쪽 파랑'}`));
     if(g.stage === 'order'){

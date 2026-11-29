@@ -62,6 +62,11 @@ H.register({
     if(!vArr(ctx.opp.arr)){ out.push(H.panel(h('h2', {}, '상대가 숫자를 배치하는 중이에요'), myRow(ctx, new Set()))); return out; }
     const st = replay(ctx.m, D);
     out.push(H.scoreBar(ctx, st.sc, st.step === 'over' ? '끝' : `${st.r} / 7 라운드`));
+    if(st.step !== 'over' && st.log.length){
+      const e = st.log[st.log.length - 1];
+      const gate = H.ack(ctx, 'r', st.log.length, h('h2', {}, `${e.r}라운드: 나 ${e.v[ctx.my]} : 상대 ${e.v[ctx.op]}`), h('p', {}, e.w ? (e.w === ctx.my ? '내가 1점!' : '상대가 1점') : '같은 숫자라 무승부'), H.note(`다음 라운드 선: ${st.leader === ctx.my ? '나' : '상대'}`));
+      if(gate){ out.push(gate); return out; }
+    }
     if(st.step === 'over') out.push(H.result(ctx, st.winner, '총점이 같으면 "한 판 더"로 재대결해요.'));
     else if(st.step === 'lead'){
       if(st.leader === ctx.my) out.push(H.panel(h('h2', {}, '내가 선이에요. 낼 통을 고르세요'), H.note('상대는 통의 색만 보고 응수해요.')), myRow(ctx, st.used[ctx.my], i => ctx.write({play: {[st.r]: i}})));
