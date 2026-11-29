@@ -269,7 +269,7 @@ function makeCtx(asRole){
     render, msg: (t, k = '') => { setMsg(t, k); render(); },
     saveLocal: (k, v) => ls.set(`hub:${S0.code}:${key}:${who}:${k}`, JSON.stringify(v)),
     loadLocal: k => { try{ return JSON.parse(ls.get(`hub:${S0.code}:${key}:${who}:${k}`)); }catch(e){ return null; } },
-    rematch: requestRematch, sample: who === 'bot' ? null : S0.sample, uid: S0.uid, bot: who === 'bot', solo: !!S0.solo
+    rematch: requestRematch, sample: who === 'bot' ? null : S0.sample, uid: S0.uid, bot: who === 'bot', solo: !!S0.solo, level: S0.level || 'easy'
   };
 }
 
@@ -317,14 +317,21 @@ function makeLocalDb(){
   const col = p => ({path:p, doc: id => doc(p + '/' + id), onSnapshot: next => sub('col', p, next)});
   return {doc, collection: col, reset(){ store = {}; changed(); }};
 }
-async function enterSolo(){
+const LEVELS = [['easy','쉬움'], ['normal','보통'], ['hard','어려움']];
+S0.level = ls.get('hub:level') || 'easy';
+async function enterSolo(level){
+  if(level){ S0.level = level; ls.set('hub:level', level); }
   if(!S0.localDb) S0.localDb = makeLocalDb();
   if(!S0.solo){ S0.netDb = S0.db; }
   S0.solo = true; S0.browse = false; S0.db = S0.localDb;
-  const ref = S0.db.doc('rooms/SOLO'), s = await ref.get();
+  const id = S0.level === 'easy' ? 'SOLO' : 'SOLO-' + S0.level, ref = S0.db.doc('rooms/' + id), s = await ref.get();
   if(!s.exists) await ref.set({A:S0.cid, B:'bot', gameId:null, match:0, seq:0, last:{}, done:{}, ff:{}, req:null, created:Date.now()});
   else await ref.update({A:S0.cid, B:'bot'});
-  enterRoom('SOLO');
+  enterRoom(id);
+}
+const levelName = () => (LEVELS.find(l => l[0] === S0.level) || LEVELS[0])[1];
+function levelPicker(onPick){
+  return h('div', {class:'row'}, ...LEVELS.map(([k, n]) => H.btn(n, () => onPick(k), 'sm ' + (S0.level === k ? '' : 'ghost'))));
 }
 function exitSolo(){ if(S0.solo){ S0.db = S0.netDb; S0.solo = false; } }
 function openBrowse(){ S0.browse = true; S0.open = null; setMsg(''); render(); window.scrollTo(0, 0); }
@@ -411,7 +418,7 @@ function render(){
   if(S0.browse) renderBrowse(app);
   else if(S0.state === 'none' && !S0.solo){
     app.append(H.panel(h('h2', {}, '지금은 둘이 하는 대결을 쓸 수 없어요'), h('p', {class:'muted'}, window.__netError || '인터넷 연결을 확인하고 새로고침해 주세요.')));
-    app.append(H.panel(h('h2', {}, '혼자 하기'), h('p', {class:'muted small'}, '인터넷 없이 이 폰에서 봇과 대결해요.'), H.btn('봇과 대결하기', enterSolo)));
+    app.append(H.panel(h('h2', {}, '혼자 하기'), h('p', {class:'muted small'}, '인터넷 없이 이 폰에서 봇과 대결해요.'), levelPicker(k => { S0.level = k; ls.set('hub:level', k); render(); }), H.btn(`봇과 대결하기 (${levelName()})`, () => enterSolo())));
     app.append(H.btn('게임 둘러보기', openBrowse, 'ghost'));
   }
   else if(!S0.code) renderHome(app);
@@ -429,7 +436,9 @@ function renderHome(app){
     h('div', {class:'legend'}, ...['duel','speed','variant','bonus'].map(c => h('span', {class:'badge ' + c}, H.CAT[c]))),
     H.note(`게임 ${H.games.length}종 · 대결은 직접 맞붙기, 속도전은 같은 문제 먼저 풀기, 변형은 2인용으로 바꾼 규칙이에요.`)));
   app.append(H.panel(h('h2', {}, '둘이 하기'), H.btn('방 만들기', createRoom, '', S0.readOnly), h('p', {class:'muted small'}, '또는 상대가 알려준 코드로 참가'), H.row(inp, H.btn('참가', () => joinRoom(inp.value), 'ghost'))));
-  app.append(H.panel(h('h2', {}, '혼자 하기'), h('p', {class:'muted small'}, '봇과 대결해요. 인터넷 없이도 되고, 기록은 이 폰에만 쌓여요.'), H.btn('봇과 대결하기', enterSolo, 'ghost')));
+  app.append(H.panel(h('h2', {}, '혼자 하기'), h('p', {class:'muted small'}, '봇과 대결해요. 인터넷 없이도 되고, 기록은 이 폰에 난이도별로 쌓여요.'),
+    h('p', {class:'small'}, '난이도'), levelPicker(k => { S0.level = k; ls.set('hub:level', k); render(); }),
+    H.btn(`봇과 대결하기 (${levelName()})`, () => enterSolo())));
   app.append(H.btn('게임 종류와 규칙 둘러보기', openBrowse, 'ghost'));
   app.append(msgEl());
 }
@@ -451,7 +460,7 @@ function renderBrowse(app){
 }
 function renderRoom(app){
   const r = S0.room;
-  const top = h('div', {class:'split'}, h('span', {class:'pill'}, S0.solo ? '혼자 하기 · 상대는 봇' : `방 ${S0.code}`), H.btn(S0.solo ? '나가기' : '방 나가기', () => leaveRoom(), 'ghost sm'));
+  const top = h('div', {class:'split'}, h('span', {class:'pill'}, S0.solo ? `혼자 하기 · 봇 ${levelName()}` : `방 ${S0.code}`), H.btn(S0.solo ? '나가기' : '방 나가기', () => leaveRoom(), 'ghost sm'));
   app.append(top);
   if(!r){ app.append(H.panel(h('p', {class:'muted'}, S0.slow ? '연결이 늦어지고 있어요. 잠시만 기다려 주세요.' : '방 불러오는 중…'))); app.append(msgEl()); return; }
   const my = S0.role;
@@ -481,7 +490,8 @@ function renderLobby(app){
     h('div', {class:'rc me'}, h('span', {}, '나'), h('b', {}, String(t.all.w))),
     h('div', {class:'rc-mid'}, h('span', {class:'muted small'}, '리그 전적'), h('span', {class:'small'}, `무승부 ${t.all.d}`)),
     h('div', {class:'rc'}, h('span', {}, S0.solo ? '봇' : '상대'), h('b', {}, String(t.all.l)))));
-  app.append(h('p', {class:'muted small'}, S0.solo ? '봇과 대결할 게임을 고르세요. 봇은 규칙대로 두는 쉬운 상대예요.' : '게임을 누르면 두 사람 화면이 함께 그 게임으로 넘어가요. 하다 만 게임은 이어서 해요.'));
+  if(S0.solo) app.append(H.panel(h('div', {class:'split'}, h('span', {class:'small'}, '봇 난이도 (전적은 난이도별로 따로)'), levelPicker(k => { if(k !== S0.level) enterSolo(k); }))));
+  app.append(h('p', {class:'muted small'}, S0.solo ? '봇과 대결할 게임을 고르세요.' : '게임을 누르면 두 사람 화면이 함께 그 게임으로 넘어가요. 하다 만 게임은 이어서 해요.'));
   H.SECTIONS.forEach(([sec, title]) => {
     const list = H.games.filter(g => g.sec === sec); if(!list.length) return;
     app.append(h('h2', {class:'sec'}, title));
@@ -508,7 +518,7 @@ function renderGame(app){
     H.btn('← 목록', toLobby, 'ghost sm'),
     h('div', {class:'gtitle'}, h('h2', {}, g.name), h('span', {class:'badge ' + g.cat}, H.CAT[g.cat])),
     H.btn(done || S0.solo ? '새 판' : '새 판 요청', requestRematch, 'ghost sm', !done && !!(r.req && r.req.key === k))));
-  if(S0.solo) app.append(h('p', {class:'muted small center'}, '🤖 봇과 대결 중 · 화면의 "상대"는 봇이에요'));
+  if(S0.solo) app.append(h('p', {class:'muted small center'}, `🤖 봇(${levelName()})과 대결 중 · 화면의 "상대"는 봇이에요`));
   if(!done && r.req && r.req.key === k){
     app.append(r.req.by === ctx.my
       ? H.panel(h('p', {}, '상대에게 새 판을 요청했어요. 수락하면 지금 판은 기록 없이 끝나요.'), H.btn('요청 취소', () => roomUpdate({req:null}), 'ghost sm'))

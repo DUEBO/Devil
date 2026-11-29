@@ -32,6 +32,14 @@ function regions(ps, walls){
   }
   return regs;
 }
+const MAXM = 100;
+// A move may skip its wall only when no reachable square of any own piece has a free edge.
+function canWallAny(ps, walls, who){ return ps.some((p, i) => p.o === who && dests(ps, walls, i).some(([x, y]) => edgesAround(walls, x, y).length)); }
+function territory(ps, walls){
+  const sc = {A:0, B:0}, big = {A:0, B:0};
+  regions(ps, walls).forEach(r => { if(r.owners.size === 1) r.owners.forEach(o => { sc[o] += r.size; big[o] = Math.max(big[o], r.size); }); });
+  return {sc, big, winner: sc.A !== sc.B ? (sc.A > sc.B ? 'A' : 'B') : big.A !== big.B ? (big.A > big.B ? 'A' : 'B') : null};
+}
 function replay(m, docs){
   const first = m % 2 === 1 ? 'A' : 'B';
   const acts = H.merge(docs.A.acts, docs.B.acts);
@@ -46,6 +54,7 @@ function replay(m, docs){
     }
     if(a.t !== 'move' || !H.isInt(a.p) || !ps[a.p] || ps[a.p].o !== a.by) break;
     const ds = dests(ps, walls, a.p); if(!ds.some(([x, y]) => x === a.x && y === a.y)) break;
+    if(!a.w && canWallAny(ps, walls, a.by)) break;
     ps[a.p] = {...ps[a.p], x:a.x, y:a.y};
     const avail = edgesAround(walls, a.x, a.y);
     if(a.w){ if(!validEdge(a.w) || !avail.includes(a.w)) break; walls.add(a.w); }
@@ -58,10 +67,11 @@ function replay(m, docs){
       over = {sc, big, winner: sc.A !== sc.B ? (sc.A > sc.B ? 'A' : 'B') : big.A !== big.B ? (big.A > big.B ? 'A' : 'B') : null};
       i++; break;
     }
+    if(i - 3 >= MAXM){ over = {...territory(ps, walls), capped:true}; i++; break; }
   }
   return {ps, walls, n: i, turn: actor(i), phase: i < 4 ? 'place' : 'move', over, last};
 }
-H.wallTest = {replay, dests, regions, edgesAround};
+H.wallTest = {replay, dests, regions, edgesAround, canWallAny};
 
 function draw(st, ctx, sel, dsts, edges, onCell, onEdge){
   const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'벽바둑 판'});
@@ -91,6 +101,7 @@ H.register({
     '내 차례에 말 하나를 움직이고(제자리도 가능), 도착한 칸의 네 변 중 하나에 벽을 세워요.',
     '사각 말은 직선 1~2칸, 원형 말은 1칸 이동 후 직각으로 1칸 더 갈 수 있어요. 말과 벽은 통과할 수 없어요.',
     '모든 영역이 한 사람 말만 들어 있게 나뉘면 끝. 내 말이 든 영역의 칸 수 합이 큰 쪽이 승리, 같으면 가장 큰 단일 영역으로 비교해요.',
+    '집 규칙: 벽을 세울 수 있는 칸으로 갈 수 있으면 반드시 벽을 세워야 해요. 100수가 지나면 확정된 영역(한 사람 말만 있는 영역)으로 승부를 가려요.',
     '집 규칙: 방장이 주황, 참가자가 파랑. 판마다 먼저 두는 사람이 바뀌어요. 90초 타이머는 참고용이에요.'
   ],
   render(ctx){
@@ -103,7 +114,7 @@ H.register({
     const legend = H.row(h('span', {class:'pill'}, h('span', {style:{color:COL[ctx.my]}}, '■ ●'), ' 나'), h('span', {class:'pill'}, h('span', {style:{color:COL[ctx.op]}}, '■ ●'), ' 상대'));
     if(st.over){
       const o = st.over;
-      out.push(H.result(ctx, o.winner, `영역 나 ${o.sc[ctx.my]}칸 · 상대 ${o.sc[ctx.op]}칸`));
+      out.push(H.result(ctx, o.winner, (o.capped ? '100수가 지나 확정된 영역으로 판정했어요. ' : '') + `영역 나 ${o.sc[ctx.my]}칸 · 상대 ${o.sc[ctx.op]}칸`));
       out.push(legend, draw(st, ctx));
       return out;
     }
@@ -113,7 +124,8 @@ H.register({
       return out;
     }
     let dsts = null, edges = null;
-    if(myTurn && L.sel != null) dsts = dests(st.ps, st.walls, L.sel);
+    const wallable = myTurn && canWallAny(st.ps, st.walls, ctx.my);
+    if(myTurn && L.sel != null) dsts = dests(st.ps, st.walls, L.sel).filter(([x, y]) => !wallable || edgesAround(st.walls, x, y).length);
     if(myTurn && L.dest) edges = edgesAround(st.walls, L.dest[0], L.dest[1]);
     const head = myTurn ? (L.dest ? '벽을 세울 변을 누르세요' : L.sel != null ? '도착할 칸을 누르세요 (제자리도 가능)' : '움직일 내 말을 누르세요') : '상대 차례예요';
     out.push(H.panel(h('div', {class:'split'}, h('h2', {}, head), H.timer(L[tk] + 90000)), legend,
