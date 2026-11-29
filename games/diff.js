@@ -52,7 +52,7 @@ function timeline(ctx){
   }
   return {over:true, tot, rounds, winner:null};
 }
-H.diffTest = {gen};
+H.diffTest = {gen, timeline: (...a) => timeline(...a)};
 
 H.register({
   id:'diff', sec:'exile', cat:'speed', name:'달라진 그림 찾기', blurb:'기억한 그림과 변화 비교',

@@ -63,7 +63,7 @@ function timeline(ctx){
   }
   return {over:true, tot, rounds, winner: tot.A > tot.B ? 'A' : tot.B > tot.A ? 'B' : null};
 }
-H.flagsTest = {gen};
+H.flagsTest = {gen, timeline: (...a) => timeline(...a)};
 
 H.register({
   id:'flags', sec:'exile', cat:'speed', name:'만국기', blurb:'등장했던 국기 기억',

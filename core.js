@@ -237,7 +237,7 @@ function writeSeat(id, patch){
   return p;
 }
 // ---------- per-game local progress, saved on this phone ----------
-const NOSAVE = /^(pz|deck$|g$|board$|anim$|busy$)/;
+const NOSAVE = /^(pz|deck$|g$|board$|anim$|busy$|pool$)/;
 function loadLocals(lk){
   try{ const s = ls.get('hub:L:' + lk + ':' + S0.cid); if(!s) return {}; return JSON.parse(s, (k, v) => v && typeof v === 'object' && Array.isArray(v.__set) ? new Set(v.__set) : v) || {}; }catch(e){ return {}; }
 }
@@ -254,21 +254,22 @@ function saveLocals(now){
 window.addEventListener('pagehide', () => saveLocals(true));
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') saveLocals(true); });
 function curKey(){ const r = S0.room; return r && r.gameId ? `${r.gameId}-m${r.match || 1}` : null; }
-function makeCtx(){
+function makeCtx(asRole){
   const r = S0.room, gid = r.gameId, m = r.match || 1;
-  const my = r.A === S0.cid ? 'A' : 'B', op = H.other(my);
+  const my = asRole || (r.A === S0.cid ? 'A' : 'B'), op = H.other(my);
+  const who = asRole && S0.solo && asRole === 'B' ? 'bot' : S0.cid;
   const key = `${gid}-m${m}`;
   const docs = {A: S0.seats[key + '-A'] || {}, B: S0.seats[key + '-B'] || {}};
-  const lk = `${S0.code}:${key}`;
+  const lk = `${S0.code}:${key}` + (who === 'bot' ? ':bot' : '');
   const L = locals[lk] || (locals[lk] = loadLocals(lk));
   return {
     id: gid, m, my, op, host: my === 'A', me: docs[my], opp: docs[op], docs, L, code: S0.code, key,
     rand: salt => H.makeRng(`${S0.code}|${gid}|${m}|${salt}`),
     write: patch => writeSeat(key + '-' + my, patch),
     render, msg: (t, k = '') => { setMsg(t, k); render(); },
-    saveLocal: (k, v) => ls.set(`hub:${S0.code}:${key}:${S0.cid}:${k}`, JSON.stringify(v)),
-    loadLocal: k => { try{ return JSON.parse(ls.get(`hub:${S0.code}:${key}:${S0.cid}:${k}`)); }catch(e){ return null; } },
-    rematch: requestRematch, sample: S0.sample, uid: S0.uid
+    saveLocal: (k, v) => ls.set(`hub:${S0.code}:${key}:${who}:${k}`, JSON.stringify(v)),
+    loadLocal: k => { try{ return JSON.parse(ls.get(`hub:${S0.code}:${key}:${who}:${k}`)); }catch(e){ return null; } },
+    rematch: requestRematch, sample: who === 'bot' ? null : S0.sample, uid: S0.uid, bot: who === 'bot', solo: !!S0.solo
   };
 }
 
@@ -294,6 +295,40 @@ function onSync(qs){
 H.syncNote = () => S0.role === 'A' ? '시간 기준: 이 폰' : S0.rtt < Infinity ? `시계 맞춤 완료 (오차 ±${Math.max(1, Math.round(S0.rtt / 2))}ms)` : '방장 폰과 시계를 맞추는 중…';
 setInterval(() => { if(S0.role === 'B' && S0.code && S0.room && S0.room.A){ S0.pings = 0; S0.rtt = Infinity; ping(); } }, 180000);
 
+// ---------- in-phone database for solo play (same surface as the network db) ----------
+function makeLocalDb(){
+  let store = {}; try{ store = JSON.parse(ls.get('hub:solo-db') || '{}') || {}; }catch(e){ store = {}; }
+  const subs = new Set(); let saveT = null;
+  const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+  const snap = (p, d) => ({id: p.split('/').pop(), exists: d != null, data: () => clone(d) || undefined, metadata: {fromCache:false, hasPendingWrites:false}});
+  const deliver = sub => {
+    if(sub.t === 'doc') sub.next(snap(sub.p, store[sub.p]));
+    else { const depth = sub.p.split('/').length + 1; const docs = Object.keys(store).filter(k => k.startsWith(sub.p + '/') && k.split('/').length === depth).map(k => snap(k, store[k])); sub.next({docs, size:docs.length, empty:!docs.length, docChanges: () => [], metadata:{fromCache:false}}); }
+  };
+  const changed = () => { clearTimeout(saveT); saveT = setTimeout(() => ls.set('hub:solo-db', JSON.stringify(store)), 200); setTimeout(() => subs.forEach(deliver), 0); };
+  const merge = (a, b) => { for(const k in b){ const v = b[k]; if(v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) merge(a[k], v); else a[k] = clone(v); } return a; };
+  const sub = (t, p, next) => { const s = {t, p, next}; subs.add(s); setTimeout(() => subs.has(s) && deliver(s), 0); return () => subs.delete(s); };
+  const doc = p => ({path:p, id:p.split('/').pop(),
+    get: async () => snap(p, store[p]),
+    set: async d => { store[p] = clone(d); changed(); },
+    update: async d => { if(!store[p]) throw {code:'invalid_argument', message:'missing'}; merge(store[p], d); changed(); },
+    onSnapshot: next => sub('doc', p, next),
+    collection: c => col(p + '/' + c)});
+  const col = p => ({path:p, doc: id => doc(p + '/' + id), onSnapshot: next => sub('col', p, next)});
+  return {doc, collection: col, reset(){ store = {}; changed(); }};
+}
+async function enterSolo(){
+  if(!S0.localDb) S0.localDb = makeLocalDb();
+  if(!S0.solo){ S0.netDb = S0.db; }
+  S0.solo = true; S0.browse = false; S0.db = S0.localDb;
+  const ref = S0.db.doc('rooms/SOLO'), s = await ref.get();
+  if(!s.exists) await ref.set({A:S0.cid, B:'bot', gameId:null, match:0, seq:0, last:{}, done:{}, ff:{}, req:null, created:Date.now()});
+  else await ref.update({A:S0.cid, B:'bot'});
+  enterRoom('SOLO');
+}
+function exitSolo(){ if(S0.solo){ S0.db = S0.netDb; S0.solo = false; } }
+function openBrowse(){ S0.browse = true; S0.open = null; setMsg(''); render(); window.scrollTo(0, 0); }
+
 // ---------- room actions ----------
 function genCode(){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for(let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
 async function createRoom(){
@@ -312,7 +347,7 @@ async function joinRoom(c){
   enterRoom(c);
 }
 function enterRoom(c){
-  leaveRoom(true); S0.code = c; ls.set('hub:last', c); setMsg('');
+  leaveRoom(true); S0.code = c; if(!S0.solo) ls.set('hub:last', c); setMsg('');
   S0.rtt = Infinity; S0.offset = 0; S0.syncStarted = false;
   S0.slow = false; clearTimeout(S0.lt); S0.lt = setTimeout(() => { S0.slow = true; render(); }, 10000);
   S0.unsubs.push(S0.db.doc('rooms/' + c).onSnapshot(snap => {
@@ -331,12 +366,12 @@ function enterRoom(c){
     if(k){ const sig = JSON.stringify([m[k + '-A'] || null, m[k + '-B'] || null]); if(S0.sig[k] !== sig){ S0.sig[k] = sig; S0.lastChange[k] = H.now(); } }
     render();
   }, () => { setMsg('게임 기록 연결이 끊겼어요. 페이지를 다시 열어 주세요.', 'err'); render(); }));
-  S0.unsubs.push(S0.db.collection(`rooms/${c}/sync`).onSnapshot(onSync, () => {}));
+  if(!S0.solo) S0.unsubs.push(S0.db.collection(`rooms/${c}/sync`).onSnapshot(onSync, () => {}));
   render();
 }
 function leaveRoom(silent){
   S0.unsubs.forEach(u => { try{ u(); }catch(e){} }); S0.unsubs = [];
-  if(!silent){ S0.code = null; ls.del('hub:last'); }
+  if(!silent){ S0.code = null; if(!S0.solo) ls.del('hub:last'); exitSolo(); }
   S0.room = null; S0.seats = {}; S0.role = null; render();
 }
 const roomUpdate = patch => guard(() => S0.db.doc('rooms/' + S0.code).update(patch));
@@ -350,7 +385,7 @@ function pickGame(gid){
 const toLobby = () => roomUpdate({gameId: null, req: null});
 function requestRematch(){
   const r = S0.room, k = curKey();
-  if(isDone(r, k) || S0.recSent[k]) return newMatch(r.gameId);
+  if(S0.solo || isDone(r, k) || S0.recSent[k]) return newMatch(r.gameId);
   return roomUpdate({req: {by: S0.role, key: k}});
 }
 // Record a finished game once (called from H.result); w = 'A' | 'B' | null.
@@ -373,8 +408,13 @@ function render(){
   const app = document.getElementById('app'); app.textContent = '';
   app.append(brand());
   if(S0.state === 'loading'){ app.append(H.panel(h('p', {class:'muted'}, '연결 중…'))); return; }
-  if(S0.state === 'none'){ app.append(H.panel(h('h2', {}, '실시간 연결을 쓸 수 없어요'), h('p', {class:'muted'}, 'claude.ai에 로그인한 상태로 이 링크를 열어 주세요. 두 사람 모두 계정이 있어야 같은 방에 들어올 수 있어요.'))); return; }
-  if(!S0.code) renderHome(app);
+  if(S0.browse) renderBrowse(app);
+  else if(S0.state === 'none' && !S0.solo){
+    app.append(H.panel(h('h2', {}, '지금은 둘이 하는 대결을 쓸 수 없어요'), h('p', {class:'muted'}, window.__netError || '인터넷 연결을 확인하고 새로고침해 주세요.')));
+    app.append(H.panel(h('h2', {}, '혼자 하기'), h('p', {class:'muted small'}, '인터넷 없이 이 폰에서 봇과 대결해요.'), H.btn('봇과 대결하기', enterSolo)));
+    app.append(H.btn('게임 둘러보기', openBrowse, 'ghost'));
+  }
+  else if(!S0.code) renderHome(app);
   else renderRoom(app);
   if(fid){ const el = document.getElementById(fid); if(el && el !== document.activeElement){ try{ el.focus({preventScroll:true}); if(ss != null) el.setSelectionRange(ss, se); }catch(e){} } }
   saveLocals();
@@ -388,13 +428,30 @@ function renderHome(app){
   app.append(H.panel(h('p', {}, '둘이서 하는 두뇌 서바이벌 게임 모음이에요. 방을 하나 만들어 두면 그 안에서 게임을 골라가며 계속 대결하고, 전적이 쌓여요.'),
     h('div', {class:'legend'}, ...['duel','speed','variant','bonus'].map(c => h('span', {class:'badge ' + c}, H.CAT[c]))),
     H.note(`게임 ${H.games.length}종 · 대결은 직접 맞붙기, 속도전은 같은 문제 먼저 풀기, 변형은 2인용으로 바꾼 규칙이에요.`)));
-  app.append(H.panel(h('h2', {}, '새 방'), H.btn('방 만들기', createRoom, '', S0.readOnly)));
-  app.append(H.panel(h('h2', {}, '코드로 참가'), H.row(inp, H.btn('참가', () => joinRoom(inp.value)))));
+  app.append(H.panel(h('h2', {}, '둘이 하기'), H.btn('방 만들기', createRoom, '', S0.readOnly), h('p', {class:'muted small'}, '또는 상대가 알려준 코드로 참가'), H.row(inp, H.btn('참가', () => joinRoom(inp.value), 'ghost'))));
+  app.append(H.panel(h('h2', {}, '혼자 하기'), h('p', {class:'muted small'}, '봇과 대결해요. 인터넷 없이도 되고, 기록은 이 폰에만 쌓여요.'), H.btn('봇과 대결하기', enterSolo, 'ghost')));
+  app.append(H.btn('게임 종류와 규칙 둘러보기', openBrowse, 'ghost'));
   app.append(msgEl());
+}
+function renderBrowse(app){
+  app.append(h('div', {class:'split'}, H.btn('← 처음으로', () => { S0.browse = false; render(); window.scrollTo(0, 0); }, 'ghost sm'), h('span', {class:'muted small'}, `게임 ${H.games.length}종`)));
+  app.append(H.panel(h('p', {}, '게임을 누르면 규칙이 펼쳐져요.'), h('div', {class:'legend'}, ...[['duel','직접 맞붙기'],['speed','같은 문제 먼저 풀기'],['variant','2인용으로 바꾼 규칙'],['bonus','번외']].map(([c, t]) => h('span', {class:'row', style:{gap:'4px'}}, h('span', {class:'badge ' + c}, H.CAT[c]), h('span', {class:'small muted'}, t))))));
+  H.SECTIONS.forEach(([sec, title]) => {
+    const list = H.games.filter(g => g.sec === sec); if(!list.length) return;
+    app.append(h('h2', {class:'sec'}, title));
+    list.forEach(g => {
+      const d = h('details', {class:'rules'}, h('summary', {}, h('span', {class:'row', style:{display:'inline-flex', gap:'8px'}}, h('span', {class:'badge ' + g.cat}, H.CAT[g.cat]), h('b', {}, g.name), h('span', {class:'muted small'}, g.blurb))),
+        h('ul', {}, ...g.rules.map(t => h('li', {class: t.startsWith('집 규칙') ? 'muted' : null}, t))),
+        g.noSolo ? h('p', {class:'muted small', style:{marginTop:'6px'}}, '둘이서만 할 수 있어요.') : h('p', {class:'muted small', style:{marginTop:'6px'}}, '혼자 하기(봇)도 돼요.'));
+      if(S0.open === g.id) d.open = true;
+      d.addEventListener('toggle', () => { if(d.open) S0.open = g.id; });
+      app.append(d);
+    });
+  });
 }
 function renderRoom(app){
   const r = S0.room;
-  const top = h('div', {class:'split'}, h('span', {class:'pill'}, `방 ${S0.code}`), H.btn('방 나가기', () => leaveRoom(), 'ghost sm'));
+  const top = h('div', {class:'split'}, h('span', {class:'pill'}, S0.solo ? '혼자 하기 · 상대는 봇' : `방 ${S0.code}`), H.btn(S0.solo ? '나가기' : '방 나가기', () => leaveRoom(), 'ghost sm'));
   app.append(top);
   if(!r){ app.append(H.panel(h('p', {class:'muted'}, S0.slow ? '연결이 늦어지고 있어요. 잠시만 기다려 주세요.' : '방 불러오는 중…'))); app.append(msgEl()); return; }
   const my = S0.role;
@@ -423,16 +480,17 @@ function renderLobby(app){
   app.append(h('div', {class:'record'},
     h('div', {class:'rc me'}, h('span', {}, '나'), h('b', {}, String(t.all.w))),
     h('div', {class:'rc-mid'}, h('span', {class:'muted small'}, '리그 전적'), h('span', {class:'small'}, `무승부 ${t.all.d}`)),
-    h('div', {class:'rc'}, h('span', {}, '상대'), h('b', {}, String(t.all.l)))));
-  app.append(h('p', {class:'muted small'}, '게임을 누르면 두 사람 화면이 함께 그 게임으로 넘어가요. 하다 만 게임은 이어서 해요.'));
+    h('div', {class:'rc'}, h('span', {}, S0.solo ? '봇' : '상대'), h('b', {}, String(t.all.l)))));
+  app.append(h('p', {class:'muted small'}, S0.solo ? '봇과 대결할 게임을 고르세요. 봇은 규칙대로 두는 쉬운 상대예요.' : '게임을 누르면 두 사람 화면이 함께 그 게임으로 넘어가요. 하다 만 게임은 이어서 해요.'));
   H.SECTIONS.forEach(([sec, title]) => {
     const list = H.games.filter(g => g.sec === sec); if(!list.length) return;
     app.append(h('h2', {class:'sec'}, title));
     const grid = h('div', {class:'cards'});
     list.forEach(g => {
       const last = r.last && r.last[g.id], live = last && !isDone(r, `${g.id}-m${last}`), p = t.per[g.id];
-      grid.append(h('button', {type:'button', class:'gcard', onclick: () => pickGame(g.id)},
-        h('div', {class:'row'}, h('span', {class:'badge ' + g.cat}, H.CAT[g.cat]), live ? h('span', {class:'badge live'}, '진행 중') : null),
+      const off = S0.solo && g.noSolo;
+      grid.append(h('button', {type:'button', class:'gcard', disabled: off, style: off ? {opacity:.45} : null, onclick: () => pickGame(g.id)},
+        h('div', {class:'row'}, h('span', {class:'badge ' + g.cat}, H.CAT[g.cat]), live ? h('span', {class:'badge live'}, '진행 중') : null, off ? h('span', {class:'small muted'}, '둘이서만') : null),
         h('b', {}, g.name), h('span', {class:'muted small'}, g.blurb),
         p ? h('span', {class:'small gstat'}, `${p.w}승 ${p.l}패` + (p.d ? ` ${p.d}무` : '')) : null));
     });
@@ -449,7 +507,8 @@ function renderGame(app){
   app.append(h('div', {class:'gamehead'},
     H.btn('← 목록', toLobby, 'ghost sm'),
     h('div', {class:'gtitle'}, h('h2', {}, g.name), h('span', {class:'badge ' + g.cat}, H.CAT[g.cat])),
-    H.btn(done ? '새 판' : '새 판 요청', requestRematch, 'ghost sm', !done && !!(r.req && r.req.key === k))));
+    H.btn(done || S0.solo ? '새 판' : '새 판 요청', requestRematch, 'ghost sm', !done && !!(r.req && r.req.key === k))));
+  if(S0.solo) app.append(h('p', {class:'muted small center'}, '🤖 봇과 대결 중 · 화면의 "상대"는 봇이에요'));
   if(!done && r.req && r.req.key === k){
     app.append(r.req.by === ctx.my
       ? H.panel(h('p', {}, '상대에게 새 판을 요청했어요. 수락하면 지금 판은 기록 없이 끝나요.'), H.btn('요청 취소', () => roomUpdate({req:null}), 'ghost sm'))
@@ -464,7 +523,7 @@ function renderGame(app){
   }
   [].concat(nodes).flat(Infinity).forEach(n => n && app.append(n));
   app.append(msgEl());
-  if(!done && !ff){
+  if(!done && !ff && !S0.solo){
     const idle = H.now() - (S0.lastChange[k] || H.now());
     if(idle > STALL){
       const c = S0.confirm === 'stall';
@@ -485,9 +544,16 @@ setInterval(() => {
     el.textContent = H.fmt(left); el.classList.toggle('warn', left < 30000);
     if(left <= 0 && !el.dataset.fired){ el.dataset.fired = '1'; setTimeout(render, 50); }
   });
-  if(S0.state === 'ready' && S0.room && S0.room.gameId && H.byId[S0.room.gameId] && S0.room.B && S0.room.A && S0.role){
+  if((S0.state === 'ready' || S0.solo) && S0.room && S0.room.gameId && H.byId[S0.room.gameId] && S0.room.B && S0.room.A && S0.role){
     const g = H.byId[S0.room.gameId], k = curKey();
     if(g.tick){ try{ g.tick(makeCtx()); }catch(e){ console.error(e); } }
+    if(S0.solo && !isDone(S0.room, k) && !(S0.room.ff && S0.room.ff[k])){
+      if(g.tick){ try{ g.tick(makeCtx('B')); }catch(e){ console.error(e); } }
+      if(g.bot && Date.now() >= (S0.botNext || 0)){
+        let acted = false; try{ acted = g.bot(makeCtx('B')); }catch(e){ console.error(e); }
+        S0.botNext = Date.now() + (acted ? 900 + Math.random() * 1400 : 400);
+      }
+    }
     const idle = H.now() - (S0.lastChange[k] || H.now());
     if(idle > STALL && !S0.stallShown){ S0.stallShown = true; render(); }
     if(idle <= STALL) S0.stallShown = false;
@@ -497,6 +563,8 @@ setInterval(() => {
 // ---------- boot ----------
 H.boot = async () => {
   render();
+  S0.cid = ls.get('hub:cid');
+  if(!S0.cid){ S0.cid = 'd' + Math.random().toString(36).slice(2, 12); ls.set('hub:cid', S0.cid); }
   const c = window.claude;
   if(!c || !c.use){ S0.state = 'none'; render(); return; }
   let user = null;
@@ -505,8 +573,7 @@ H.boot = async () => {
   try{ S0.sample = await c.use('sample'); }catch(e){ S0.sample = null; }
   if(!S0.db){ S0.state = 'none'; render(); return; }
   try{ S0.uid = user ? await user.id() : null; }catch(e){}
-  S0.cid = S0.uid || ls.get('hub:cid');
-  if(!S0.cid){ S0.cid = 'd' + Math.random().toString(36).slice(2, 12); ls.set('hub:cid', S0.cid); }
+  if(S0.uid) S0.cid = S0.uid;
   try{ if(user && (await user.can('data.write')) === false){ S0.readOnly = true; setMsg('보기 전용이라 게임에 참가할 수 없어요. 만든 사람에게 편집자로 초대해 달라고 해 주세요.', 'err'); } }catch(e){}
   S0.state = 'ready';
   const last = ls.get('hub:last');

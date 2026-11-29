@@ -60,7 +60,7 @@ function score(g, s){
 }
 const vG = s => s === '' || (typeof s === 'string' && [...s].length === 9 && [...s].every(c => SYMSET.has(c)));
 const vM = m => m === '' || (typeof m === 'string' && /^[GYR]{9}$/.test(m));
-H.eqTest = {checkSecret, score};
+H.eqTest = {checkSecret, score, valueOf: cs => { try{ return evalSide(tokenize(cs)); }catch(e){ return null; } }};
 
 function tiles(chars, marks, cur){
   const row = h('div', {class:'eq-tiles'});
@@ -79,6 +79,7 @@ function derive(ctx){
   for(const x of rounds){ const iw = x.mm === ALL_G, ow = x.om === ALL_G; if(iw || ow){ result = iw && ow ? 'draw' : iw ? 'win' : 'lose'; break; } }
   return {phase: result ? 'over' : 'play', rounds, cur: r, result};
 }
+H.eqTest.derive = (...a) => derive(...a);
 const secretOf = ctx => { if(ctx.L.secret) return ctx.L.secret; const s = ctx.loadLocal('secret'); if(typeof s === 'string' && [...s].length === 9){ ctx.L.secret = [...s]; return ctx.L.secret; } return null; };
 
 function press(ctx, sym){

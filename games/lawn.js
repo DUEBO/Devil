@@ -10,6 +10,7 @@ function gen(ctx){
   const pieces = SIZES.map(s => P.norm(P.grow(rng, s)));
   return (ctx.L.g = {cells, pieces});
 }
+H.lawnTest = {gen: c => gen(c)};
 const scoreOf = (st, pieces) => H.sum(Object.keys(st.placed).map(i => pieces[+i].length));
 
 H.register({
