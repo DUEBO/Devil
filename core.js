@@ -35,7 +35,12 @@ function S(tag, attrs, ...kids){
 H.h = h; H.S = S;
 H.css = (id, text) => { if(document.getElementById('css-'+id)) return; document.head.append(h('style',{id:'css-'+id}, text)); };
 H.fmt = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms/1000); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
-H.timer = deadline => h('span', {class:'timer', 'data-deadline': String(deadline)}, H.fmt(deadline - H.now()));
+// Countdown. With `total` it also draws a draining bar; `mine` marks a clock the viewer is racing (drives the last-10s alarm).
+H.timer = (deadline, total, mine) => {
+  const left = deadline - H.now(), pct = total ? Math.max(0, Math.min(100, left / total * 100)) : 0;
+  return h('span', {class:'timer' + (total ? ' tm ' + (pct > 50 ? 'lv-ok' : pct > 25 ? 'lv-mid' : 'lv-low') : '') + (mine ? ' mine' : ''), 'data-deadline': String(deadline), 'data-total': total ? String(total) : null, 'data-mine': mine ? '1' : null, role:'timer'},
+    h('b', {class:'tt'}, H.fmt(left)), total ? h('span', {class:'tbar', 'aria-hidden':'true'}, h('i', {style:{width: pct + '%'}})) : null);
+};
 H.btn = (label, onclick, cls = '', disabled = false) => h('button', {type:'button', class:'btn ' + cls, onclick, disabled}, label);
 H.panel = (...kids) => h('div', {class:'panel'}, ...kids);
 H.pill = (text, on) => h('span', {class:'pill' + (on ? ' on' : '')}, text);
@@ -107,7 +112,8 @@ const SFX = {
   win:    () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .2, 'triangle', .09, i * .1)),
   lose:   () => [392, 330, 262].forEach((f, i) => tone(f, .25, 'sine', .08, i * .15)),
   draw:   () => { tone(440, .15, 'triangle', .07); tone(440, .15, 'triangle', .07, .18); },
-  tick:   () => tone(1500, .022, 'square', .022)
+  tick:   () => tone(1500, .022, 'square', .022),
+  beat:   () => { tone(70, .12, 'sine', .32, 0, 50); tone(65, .14, 'sine', .26, .16, 45); }
 };
 // iPhone Safari has no vibrate(); toggling a hidden switch control gives a light tap instead (only inside a touch).
 let iosSwitch = null;
@@ -211,6 +217,32 @@ H.speedCountdown = (ctx, sp) => {
   return H.panel(h('h2', {}, t), h('p', {class:'muted'}, `${sp.p}번 문제가 `, H.timer(sp.startAt), ' 뒤에 나와요.'));
 };
 
+// ---------- depth helpers for boards: gradients, glossy pieces with contact shadows ----------
+H.defs = svg => {
+  const st = (o, c, a = 1) => S('stop', {offset: o, style: `stop-color:${c};stop-opacity:${a}`});
+  svg.append(S('defs', {},
+    S('radialGradient', {id:'d-gloss', cx:'35%', cy:'28%', r:'75%'}, st('0', '#fff', .6), st('.4', '#fff', .1), st('1', '#000', .28)),
+    S('radialGradient', {id:'d-stB', cx:'35%', cy:'30%', r:'75%'}, st('0', '#7a7a7a'), st('.45', '#222'), st('1', '#050505')),
+    S('radialGradient', {id:'d-stW', cx:'35%', cy:'30%', r:'75%'}, st('0', '#ffffff'), st('.6', '#eee9de'), st('1', '#b3ac9c')),
+    S('linearGradient', {id:'d-cell', x1:0, y1:0, x2:0, y2:1}, st('0', '#1b2532'), st('.15', '#253244'), st('1', '#2c3b50'))));
+};
+// A raised piece: soft shadow under it, the body, then a gloss overlay. Returns a group (animatable as one).
+H.piece = (shape, a, cls) => {
+  const g = S('g', {class: cls || null});
+  if(shape === 'circle'){
+    g.append(S('ellipse', {cx: a.cx + 1, cy: a.cy + a.r * .32, rx: a.r * .98, ry: a.r * .8, fill:'rgba(0,0,0,.38)'}));
+    g.append(S('circle', a));
+    if(a.gloss !== false) g.append(S('circle', {cx: a.cx, cy: a.cy, r: a.r, fill:'url(#d-gloss)', 'pointer-events':'none'}));
+  } else {
+    g.append(S('rect', {x: a.x + 1.5, y: a.y + 3, width: a.width, height: a.height, rx: a.rx || 3, fill:'rgba(0,0,0,.38)'}));
+    g.append(S('rect', a));
+    g.append(S('rect', {x: a.x, y: a.y, width: a.width, height: a.height, rx: a.rx || 3, fill:'url(#d-gloss)', 'pointer-events':'none'}));
+  }
+  return g;
+};
+// A recessed board cell.
+H.cell = (x, y, w, hh, extra = {}) => S('rect', {x, y, width: w, height: hh, rx: 5, fill:'url(#d-cell)', stroke:'rgba(0,0,0,.35)', 'stroke-width':1, ...extra});
+
 // ---------- polyomino helpers ----------
 const P = H.poly = {};
 P.norm = cells => { const mx = Math.min(...cells.map(c => c[0])), my = Math.min(...cells.map(c => c[1])); return cells.map(([x, y]) => [x - mx, y - my]).sort((a, b) => a[1] - b[1] || a[0] - b[0]); };
@@ -271,11 +303,15 @@ P.board = (o) => {
   };
   const svgW = W * cell, svgH = Hh * cell;
   const svg = S('svg', {viewBox:`0 0 ${svgW} ${svgH}`, class:'pboard', role:'img', 'aria-label': label || '퍼즐 판'});
+  H.defs(svg);
   for(let y = 0; y < Hh; y++) for(let x = 0; x < W; x++){
     const k = x + ',' + y;
     const owner = occ.get(k);
-    const fill = owner != null ? P.COLORS[owner % P.COLORS.length] : inside.has(k) ? 'var(--cell)' : 'transparent';
-    svg.append(S('rect', {x: x * cell + 1, y: y * cell + 1, width: cell - 2, height: cell - 2, rx: 3, fill, stroke: inside.has(k) ? 'var(--line)' : 'none'}));
+    if(owner != null){
+      svg.append(S('rect', {x: x * cell + 1, y: y * cell + 1, width: cell - 2, height: cell - 2, rx: 3, fill: P.COLORS[owner % P.COLORS.length]}));
+      svg.append(S('rect', {x: x * cell + 2, y: y * cell + 2, width: cell - 4, height: (cell - 4) * .4, rx: 2, fill:'rgba(255,255,255,.22)', 'pointer-events':'none'}));
+      svg.append(S('rect', {x: x * cell + 1, y: y * cell + cell - 5, width: cell - 2, height: 4, rx: 2, fill:'rgba(0,0,0,.28)', 'pointer-events':'none'}));
+    } else if(inside.has(k)) svg.append(H.cell(x * cell + 1, y * cell + 1, cell - 2, cell - 2));
   }
   svg.addEventListener('click', e => {
     const [sx, sy] = H.svgXY(svg, e, svgW, svgH); const x = Math.floor(sx / cell), y = Math.floor(sy / cell);
@@ -652,13 +688,25 @@ function renderGame(app){
 // ---------- ticking ----------
 setInterval(() => {
   const now = H.now();
-  { let soon = null; document.querySelectorAll('[data-deadline]').forEach(el => { const l = +el.getAttribute('data-deadline') - now; if(l > 0 && l <= 10000 && (soon == null || l < soon)) soon = l; });
-    if(soon != null){ const sec = Math.ceil(soon / 1000); if(S0.tickSec !== sec){ S0.tickSec = sec; H.sfx('tick'); } } }
+  let urgent = null;
   document.querySelectorAll('[data-deadline]').forEach(el => {
-    const left = +el.getAttribute('data-deadline') - now;
-    el.textContent = H.fmt(left); el.classList.toggle('warn', left < 30000);
+    const left = +el.getAttribute('data-deadline') - now, total = +el.getAttribute('data-total') || 0;
+    const tt = el.querySelector('.tt') || el; tt.textContent = H.fmt(left);
+    el.classList.toggle('warn', left < 30000);
+    if(total){
+      const pct = Math.max(0, Math.min(100, left / total * 100)), bar = el.querySelector('.tbar i');
+      if(bar) bar.style.width = pct + '%';
+      el.classList.toggle('lv-ok', pct > 50); el.classList.toggle('lv-mid', pct <= 50 && pct > 25); el.classList.toggle('lv-low', pct <= 25 || left <= 10000);
+    }
+    if(el.dataset.mine && left > 0 && left <= 10000 && (urgent == null || left < urgent)) urgent = left;
     if(left <= 0 && !el.dataset.fired){ el.dataset.fired = '1'; setTimeout(render, 50); }
   });
+  document.body.classList.toggle('hurry', urgent != null);
+  document.body.classList.toggle('hurry5', urgent != null && urgent <= 5000);
+  if(urgent != null){
+    const sec = Math.ceil(urgent / 1000);
+    if(S0.tickSec !== sec){ S0.tickSec = sec; if(sec <= 5){ H.sfx('beat'); if(FX.vib && typeof navigator !== 'undefined' && navigator.vibrate) try{ navigator.vibrate(25); }catch(e){} } else H.sfx('tick'); }
+  } else S0.tickSec = null;
   if((S0.state === 'ready' || S0.solo) && S0.room && S0.room.gameId && H.byId[S0.room.gameId] && S0.room.B && S0.room.A && S0.role){
     const g = H.byId[S0.room.gameId], k = curKey();
     if(g.tick){ try{ g.tick(makeCtx()); }catch(e){ console.error(e); } }

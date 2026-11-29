@@ -66,7 +66,7 @@ H.eqTest = {checkSecret, score, valueOf: cs => { try{ return evalSide(tokenize(c
 function tiles(chars, marks, cur, fid){
   const fr = fid && marks ? H.fresh(fid) : '';
   const row = h('div', {class:'eq-tiles'});
-  if(chars === ''){ for(let i = 0; i < 9; i++) row.append(h('div', {class:'eq-t to'}, i === 4 ? '시간' : '')); return row; }
+  if(chars === '' && !cur){ for(let i = 0; i < 9; i++) row.append(h('div', {class:'eq-t to'}, i === 4 ? '시간' : '')); return row; }
   const a = [...(chars || '')];
   for(let i = 0; i < 9; i++){ let c = 'eq-t'; const m = marks && marks[i]; if(m) c += ' ' + m + ' flip' + fr; else if(a[i]) c += ' typed'; if(cur && i === a.length) c += ' cur' + H.fresh('cur' + a.length); row.append(h('div', {class:c, style: fr ? {animationDelay: (i * 70) + 'ms'} : null}, a[i] || '')); }
   if(fr) H.onceFx('eqflip|' + fid + (S0key()), 'flip');
@@ -129,7 +129,7 @@ H.register({
     if(st.phase === 'setup'){
       L.setupAt = L.setupAt || H.now();
       const mine = !!ctx.me.ready;
-      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '비밀 수식 정하기'), H.timer(L.setupAt + SETUP)), H.row(H.pill(mine ? '나: 완료' : '나: 작성 중', mine), H.pill(ctx.opp.ready ? '상대: 완료' : '상대: 작성 중', !!ctx.opp.ready))));
+      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '비밀 수식 정하기'), H.timer(L.setupAt + SETUP, SETUP, !mine)), H.row(H.pill(mine ? '나: 완료' : '나: 작성 중', mine), H.pill(ctx.opp.ready ? '상대: 완료' : '상대: 작성 중', !!ctx.opp.ready))));
       if(!mine){ out.push(tiles((L.sd || []).join(''), null, true), keypad(ctx), H.note('제출하면 식이 맞는지 바로 검사해요. 예: 12+3×4=24')); }
       else { const s = secretOf(ctx); out.push(H.panel(h('p', {class:'muted'}, '내 비밀 수식'), tiles(s ? s.join('') : '?????????'), H.note('상대가 정하면 바로 추리가 시작돼요.'))); }
       return out;
@@ -144,7 +144,7 @@ H.register({
       out.push(H.result(ctx, w, `${st.rounds.length}번째 차례에서 끝났어요.`));
       out.push(H.panel(h('p', {class:'muted small'}, '내 비밀 수식'), tiles(s ? s.join('') : '?????????'), h('p', {class:'muted small'}, '상대 비밀 수식'), tiles(vG(ctx.opp.revealed) && ctx.opp.revealed ? ctx.opp.revealed : '?????????')));
     } else {
-      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `${st.cur}번째 차례`), H.timer(L[rk] + TURN)), H.row(H.pill(myDone ? '나: 제출함' : '나: 추리 중', myDone), H.pill(opDone ? '상대: 제출함' : '상대: 추리 중', opDone))));
+      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `${st.cur}번째 차례`), H.timer(L[rk] + TURN, TURN, !myDone)), H.row(H.pill(myDone ? '나: 제출함' : '나: 추리 중', myDone), H.pill(opDone ? '상대: 제출함' : '상대: 추리 중', opDone))));
     }
     const board = h('div', {class:'eq-board'});
     st.rounds.forEach(x => board.append(tiles(x.mg, x.mm || '', false, 'my' + x.r)));

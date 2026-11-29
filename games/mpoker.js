@@ -49,7 +49,7 @@ H.register({
     const memoEnd = start + 20000;
     if(now < memoEnd){
       const g = h('div', {class:'pk-grid'}); grid16.forEach(id => g.append(cardEl(id)));
-      return [H.panel(h('div', {class:'split'}, h('h2', {}, '외우세요!'), H.timer(memoEnd))), g];
+      return [H.panel(h('div', {class:'split'}, h('h2', {}, '외우세요!'), H.timer(memoEnd, 20000, true))), g];
     }
     const myP = ctx.me.pick, opP = ctx.opp.pick, both = vPick(myP) && vPick(opP);
     const comEl = h('div', {class:'pk-comm'}); comm.forEach(id => comEl.append(cardEl(id))); comEl.append(h('div', {class:'pk back'}, '?'), h('div', {class:'pk back'}, '?'));

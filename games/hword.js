@@ -72,7 +72,7 @@ H.register({
       if(iSet){
         const ta = h('textarea', {id:'hw-hints', rows:'4', placeholder:'쉼표나 줄바꿈으로 구분해 최대 10개', style:{width:'100%', boxSizing:'border-box'}}); ta.value = L[lk + 'h' + c.s] || ''; ta.addEventListener('input', () => L[lk + 'h' + c.s] = ta.value); ta.addEventListener('change', () => ctx.render());
         const words = () => [...new Set((L[lk + 'h' + c.s] || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean))].slice(0, 10);
-        const p = H.panel(h('div', {class:'split'}, h('h2', {}, `${c.s}차 힌트 (정답: ${c.secret})`), H.timer(L[tk] + 15 * 60000)), ta,
+        const p = H.panel(h('div', {class:'split'}, h('h2', {}, `${c.s}차 힌트 (정답: ${c.secret})`), H.timer(L[tk] + 15 * 60000, 15 * 60000, true)), ta,
           H.note('가장 가까운 힌트 하나만 상대에게 보여요. 95% 이상이면 바로 지고, 30% 미만이어도 져요.'));
         if(L.busy) p.append(h('p', {class:'muted'}, 'Claude가 유사도를 매기는 중…'));
         else if(ctx.sample && !L.noAI) p.append(H.btn('유사도 계산 후 공개', async () => {
@@ -93,15 +93,15 @@ H.register({
         if(ctx.sample && !L.noAI) p.append(h('details', {}, h('summary', {class:'small muted'}, 'Claude 없이 직접 고르기'), H.note('힌트를 적은 뒤 공개할 단어를 누르세요.'), pickRow));
         else p.append(H.note('힌트를 적으면 아래에 단어가 나타나요. 상대에게 공개할 힌트를 직접 고르세요. (정답과 너무 가까운 힌트는 피하는 게 규칙이에요)'), pickRow);
         out.push(p);
-      } else out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `상대가 ${c.s}차 힌트를 쓰는 중이에요`), H.timer(L[tk] + 15 * 60000))));
+      } else out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `상대가 ${c.s}차 힌트를 쓰는 중이에요`), H.timer(L[tk] + 15 * 60000, 15 * 60000))));
       if(revBox) out.push(revBox);
       return out;
     }
     const tk = `${lk}g${c.s}`; L[tk] = L[tk] || H.now();
     if(!iSet){
       const inp = h('input', {id:'hw-guess', placeholder:'정답 단어', maxlength:'20', autocomplete:'off'}); inp.value = L[tk + 'v'] || ''; inp.addEventListener('input', () => L[tk + 'v'] = inp.value);
-      out.push(revBox, H.panel(h('div', {class:'split'}, h('h2', {}, `${c.s}차 추리`), H.timer(L[tk] + 5 * 60000)), inp, H.btn('답하기', () => { const v = (L[tk + 'v'] || '').trim(); if(!vWord(v)){ ctx.msg('단어를 적어 주세요.', 'err'); return; } ctx.write({hw: {[k]: {g: {[c.s]: v}}}}); })));
-    } else out.push(revBox, H.panel(h('div', {class:'split'}, h('h2', {}, '상대가 추리하는 중이에요'), H.timer(L[tk] + 5 * 60000))));
+      out.push(revBox, H.panel(h('div', {class:'split'}, h('h2', {}, `${c.s}차 추리`), H.timer(L[tk] + 5 * 60000, 5 * 60000, true)), inp, H.btn('답하기', () => { const v = (L[tk + 'v'] || '').trim(); if(!vWord(v)){ ctx.msg('단어를 적어 주세요.', 'err'); return; } ctx.write({hw: {[k]: {g: {[c.s]: v}}}}); })));
+    } else out.push(revBox, H.panel(h('div', {class:'split'}, h('h2', {}, '상대가 추리하는 중이에요'), H.timer(L[tk] + 5 * 60000, 5 * 60000))));
     return out;
   }
 });

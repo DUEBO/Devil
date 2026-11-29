@@ -126,6 +126,40 @@ svg .fresh,svg.fresh{transform-box:fill-box;transform-origin:center}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
 .confetti i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:fall 2.2s cubic-bezier(.25,.5,.45,1) forwards}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--dx),105vh) rotate(var(--rot))}}
+/* depth & readability */
+.panel{background:linear-gradient(180deg,#1c2431 0%,var(--panel) 55%);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 6px 16px rgba(0,0,0,.28)}
+.btn{box-shadow:0 3px 0 #a8731a,0 6px 12px rgba(0,0,0,.25);position:relative}
+.btn.ghost{background:linear-gradient(180deg,#263142,var(--panel2));box-shadow:0 3px 0 #0a0e14,0 5px 10px rgba(0,0,0,.2)}
+.btn.warn{box-shadow:0 3px 0 #9b3a31,0 6px 12px rgba(0,0,0,.25)}
+.btn:not(:disabled):active,.k:not(:disabled):active,.gcard:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.6)}
+.k{background:linear-gradient(180deg,#2a3647,#1f2834);box-shadow:0 3px 0 #0a0e14,inset 0 1px 0 rgba(255,255,255,.07)}
+.gcard{background:linear-gradient(180deg,#1d2533,var(--panel));box-shadow:0 3px 0 #0a0e14,0 8px 16px rgba(0,0,0,.25)}
+.eq-t,.pk,.hs-c,.gr-box,.rc-c,.mg-c,.sc-card,.ab-cell,.cj-card,.cl-c,.tpiece,.h13-rock,.om-bid,.sc,.rc,.pill{box-shadow:0 2px 0 rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08)}
+.pk:not(.back),.hs-c:not(.back){background:linear-gradient(160deg,#fffdf7,#e9e3d6)}
+.eq-t:not(.G):not(.Y):not(.R):not(.to){background:linear-gradient(180deg,#1b2431,var(--cell));box-shadow:inset 0 2px 4px rgba(0,0,0,.45)}
+.om-wood{background:linear-gradient(145deg,#e6ba7a,#c88f4d);padding:6px;border-radius:10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -4px 0 rgba(0,0,0,.22),0 10px 20px rgba(0,0,0,.35)}
+.boardsvg{background:#121821;border-radius:12px;box-shadow:inset 0 3px 8px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.05)}
+.om-wood .boardsvg,.fl-big .boardsvg,.fl-opt .boardsvg,.panel>.boardsvg[aria-label="쌓인 정육면체"]{background:none;box-shadow:none}
+.pwrap svg{background:#121821;border-radius:10px;box-shadow:inset 0 3px 8px rgba(0,0,0,.55)}
+.msg{font-weight:500}
+/* timer: bar + urgency */
+.timer.tm{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:74px}
+.timer .tt{font-family:var(--f-num);font-weight:700;font-size:15px}
+.timer.mine .tt{font-size:22px}
+.tbar{display:block;width:100%;height:6px;border-radius:99px;background:#0b1016;box-shadow:inset 0 1px 2px rgba(0,0,0,.6);overflow:hidden}
+.tbar i{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .5s linear,background-color .4s}
+.timer.lv-mid .tbar i{background:var(--warn)} .timer.lv-mid .tt{color:var(--warn)}
+.timer.lv-low .tbar i{background:var(--bad)} .timer.lv-low .tt{color:var(--bad)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;transition:opacity .3s;box-shadow:inset 0 0 0 3px rgba(236,107,94,.9),inset 0 0 60px rgba(236,107,94,.45)}
+body.hurry::after{opacity:1}
+@media (prefers-reduced-motion:no-preference){
+  body.hurry::after{animation:edge 1s ease-in-out infinite}
+  body.hurry5::after{animation:edge .5s ease-in-out infinite}
+  body.hurry .timer.mine .tt{animation:beatt 1s infinite}
+  body.hurry5 .timer.mine .tt{animation:beatt .5s infinite}
+}
+@keyframes edge{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes beatt{0%,100%{transform:scale(1)}15%{transform:scale(1.18)}30%{transform:scale(1)}}
 .tbl{overflow-x:auto}
 .tbl table{border-collapse:collapse;font-size:13px;width:100%}
 .tbl td,.tbl th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:center;font-variant-numeric:tabular-nums}

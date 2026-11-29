@@ -31,7 +31,7 @@ H.register({
       const w = sA !== sB ? (sA > sB ? 'A' : 'B') : fA !== fB ? (fA < fB ? 'A' : 'B') : null;
       return [H.result(ctx, w, `점수 나 ${ctx.docs[ctx.my].score || 0} · 상대 ${ctx.docs[ctx.op].score || 0}`)];
     }
-    if(H.isNum(ctx.me.fin)) return [H.panel(h('h2', {}, `끝냈어요 · ${ctx.me.score}점`), h('p', {class:'muted'}, '상대가 끝나기를 기다리는 중이에요.'), H.timer(start + LIMIT))];
+    if(H.isNum(ctx.me.fin)) return [H.panel(h('h2', {}, `끝냈어요 · ${ctx.me.score}점`), h('p', {class:'muted'}, '상대가 끝나기를 기다리는 중이에요.'), H.timer(start + LIMIT, LIMIT))];
     L.st = L.st || {placed:{}, rot:{}, sel:0}; L.skip = L.skip || []; L.hist = L.hist || [];
     const st = L.st;
     const cur = pieces.findIndex((_, i) => !st.placed[i] && !L.skip.includes(i));
@@ -43,7 +43,7 @@ H.register({
     }});
     const sc = scoreOf(st, pieces);
     return [
-      H.panel(h('div', {class:'split'}, h('h2', {}, cur >= 0 ? `${SIZES[cur]}번 타일을 놓으세요` : '모든 타일을 처리했어요'), H.timer(start + LIMIT)),
+      H.panel(h('div', {class:'split'}, h('h2', {}, cur >= 0 ? `${SIZES[cur]}번 타일을 놓으세요` : '모든 타일을 처리했어요'), H.timer(start + LIMIT, LIMIT, true)),
         H.row(H.pill(`내 점수 ${sc}`, true), H.pill(H.isNum(ctx.opp.fin) ? '상대: 완료' : '상대: 진행 중', H.isNum(ctx.opp.fin)))),
       ...b.nodes,
       H.row(

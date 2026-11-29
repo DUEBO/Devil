@@ -79,7 +79,7 @@ H.register({
     }
     const tk = `t${g.r}-${g.stage}`; L[tk] = L[tk] || H.now();
     const wr = patch => ctx.write({tw: {[g.r]: patch}});
-    const head = H.panel(h('div', {class:'split'}, h('h2', {}, `목표 값 ${g.pz.target}`), H.timer(L[tk] + (g.stage === 'bid' ? 300000 : 120000))), H.note(`높이 7 · 지금 탑: ${exprText(g.pz.start)}`));
+    const head = H.panel(h('div', {class:'split'}, h('h2', {}, `목표 값 ${g.pz.target}`), H.timer(L[tk] + (g.stage === 'bid' ? 300000 : 120000), g.stage === 'bid' ? 300000 : 120000, (g.stage === 'bid' && g.bidder === my) || (g.stage === 'under' && g.other === my) || (g.stage === 'solve' && g.ex === my))), H.note(`높이 7 · 지금 탑: ${exprText(g.pz.start)}`));
     if(g.stage === 'bid'){
       out.push(head);
       if(g.bidder === my){ L.bid = L.bid || 3; const inp = h('input', {type:'number', class:'num', id:'tw-bid', min:'1', inputmode:'numeric', 'aria-label':'이동 횟수'}); inp.value = L.bid; inp.addEventListener('input', () => L.bid = parseInt(inp.value || '1', 10) || 1);

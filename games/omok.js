@@ -50,12 +50,12 @@ H.omokTest = {replay, countOmok, pErr, hasRun};
 
 function boardSvg(st, marks, onTap){
   const M = 12, ST = 20, W = M * 2 + ST * (N - 1);
-  const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'오목판'});
-  for(let i = 0; i < N; i++){ svg.append(S('line', {x1:M, y1:M + i * ST, x2:M + ST * (N - 1), y2:M + i * ST, stroke:'#5b3d1e', 'stroke-width':.8})); svg.append(S('line', {x1:M + i * ST, y1:M, x2:M + i * ST, y2:M + ST * (N - 1), stroke:'#5b3d1e', 'stroke-width':.8})); }
+  const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'오목판'}); H.defs(svg);
+  for(let i = 0; i < N; i++){ svg.append(S('line', {x1:M, y1:M + i * ST, x2:M + ST * (N - 1), y2:M + i * ST, stroke:'#4a2c10', 'stroke-width':.9})); svg.append(S('line', {x1:M + i * ST, y1:M, x2:M + i * ST, y2:M + ST * (N - 1), stroke:'#4a2c10', 'stroke-width':.9})); }
   [[3,3],[11,3],[7,7],[3,11],[11,11]].forEach(([x, y]) => svg.append(S('circle', {cx:M + x * ST, cy:M + y * ST, r:2.4, fill:'#5b3d1e'})));
   const last = new Set((st.last || []).map(p => p.x + ',' + p.y));
   for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){ const w = st.board[y][x]; if(!w) continue; const cx = M + x * ST, cy = M + y * ST;
-    svg.append(S('circle', {cx, cy, r:8.6, class:'drop' + H.fresh('st' + x + ',' + y), fill: w === 'A' ? '#121212' : '#f7f4ee', stroke: w === 'A' ? '#000' : '#9a8f80', 'stroke-width':.8}));
+    svg.append(H.piece('circle', {cx, cy, r:8.6, fill: w === 'A' ? 'url(#d-stB)' : 'url(#d-stW)', stroke: w === 'A' ? '#000' : '#8f8676', 'stroke-width':.6, gloss:false}, 'drop' + H.fresh('st' + x + ',' + y)));
     if(last.has(x + ',' + y)) svg.append(S('circle', {cx, cy, r:2.6, fill:'#e0783a'})); }
   (marks || []).forEach(([x, y], i) => { const cx = M + x * ST, cy = M + y * ST; svg.append(S('circle', {cx, cy, r:8.6, fill:'none', stroke:'#e0783a', 'stroke-width':2.2})); svg.append(S('text', {x:cx, y:cy + 3.8, 'text-anchor':'middle', 'font-size':11, 'font-weight':700, fill:'#7a2f06'}, String(i + 1))); });
   if(onTap) svg.addEventListener('click', e => { const [sx, sy] = H.svgXY(svg, e, W, W); const x = Math.round((sx - M) / ST), y = Math.round((sy - M) / ST); if(inB(x, y)) onTap(x, y); });

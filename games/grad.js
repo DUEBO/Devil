@@ -52,7 +52,7 @@ H.register({
       const err = L.a.length === 7 ? arrErr(L.a) : null;
       const row = h('div', {class:'gr-row'}); for(let i = 0; i < 7; i++) row.append(box(i, L.a[i] != null ? String(L.a[i]) : ''));
       const pick = h('div', {class:'gr-pick'}); for(let d = 0; d <= 9; d++) pick.append(h('button', {type:'button', class:'k', disabled: L.a.filter(v => v === d).length >= 2 || L.a.length >= 7, onclick: () => { L.a.push(d); ctx.render(); }}, String(d)));
-      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '숫자 배치'), H.timer(L.setup + 300000)), row, pick,
+      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '숫자 배치'), H.timer(L.setup + 300000, 300000, true)), row, pick,
         H.row(H.btn('⌫ 지우기', () => { L.a.pop(); ctx.render(); }, 'ghost sm'), h('span', {class:'muted small'}, `합 ${H.sum(L.a)} / 30`)),
         err ? h('p', {class:'msg err'}, err) : null,
         H.btn('이대로 확정', () => { if(!arrErr(L.a)) ctx.write({arr:[...L.a]}); }, '', L.a.length !== 7 || !!err)));

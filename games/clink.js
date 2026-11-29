@@ -75,13 +75,16 @@ H.clinkTest = {series, proofErr};
 
 function draw(n, toks, staged, paths, onCell){
   const W = n * C + 2 * M;
-  const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'컬러 링크 판'});
-  for(let y = 0; y < n; y++) for(let x = 0; x < n; x++) svg.append(S('rect', {x:M + x * C + 1, y:M + y * C + 1, width:C - 2, height:C - 2, rx:4, fill:'var(--cell)'}));
+  const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'컬러 링크 판'}); H.defs(svg);
+  for(let y = 0; y < n; y++) for(let x = 0; x < n; x++) svg.append(H.cell(M + x * C + 1, M + y * C + 1, C - 2, C - 2));
   Object.entries(paths || {}).forEach(([c, p]) => { if(!Array.isArray(p) || p.length < 1) return; const pts = p.map(([x, y]) => `${M + x * C + C / 2},${M + y * C + C / 2}`).join(' ');
-    svg.append(S('polyline', {points:pts, fill:'none', stroke:PAL[c], 'stroke-width':10, 'stroke-linecap':'round', 'stroke-linejoin':'round', opacity:.85})); });
+    svg.append(S('polyline', {points:pts, fill:'none', stroke:'rgba(0,0,0,.4)', 'stroke-width':11, 'stroke-linecap':'round', 'stroke-linejoin':'round', transform:'translate(1.5,2.5)'}));
+    svg.append(S('polyline', {points:pts, fill:'none', stroke:PAL[c], 'stroke-width':10, 'stroke-linecap':'round', 'stroke-linejoin':'round', opacity:.92})); });
   const tok = (t, dashed) => { const cx = M + t.x * C + C / 2, cy = M + t.y * C + C / 2;
-    svg.append(S('circle', {class: dashed ? null : 'pop' + H.fresh('t' + t.x + ',' + t.y), cx, cy, r:15, fill:PAL[t.c], stroke: dashed ? '#fff' : '#0007', 'stroke-width': dashed ? 2.5 : 1, 'stroke-dasharray': dashed ? '4 3' : null}));
-    svg.append(S('text', {x:cx, y:cy + 5, 'text-anchor':'middle', 'font-size':14, 'font-weight':700, fill: DARKTXT.has(t.c) ? '#111' : '#fff'}, String(t.c + 1))); };
+    const tg = dashed ? S('g', {}) : H.piece('circle', {cx, cy, r:15, fill:PAL[t.c], stroke:'rgba(0,0,0,.45)', 'stroke-width':1}, 'pop' + H.fresh('t' + t.x + ',' + t.y));
+    if(dashed) tg.append(S('circle', {cx, cy, r:15, fill:PAL[t.c], stroke:'#fff', 'stroke-width':2.5, 'stroke-dasharray':'4 3', opacity:.85}));
+    tg.append(S('text', {x:cx, y:cy + 5, 'text-anchor':'middle', 'font-size':14, 'font-weight':800, fill: DARKTXT.has(t.c) ? '#111' : '#fff'}, String(t.c + 1)));
+    svg.append(tg); };
   toks.forEach(t => tok(t)); (staged || []).forEach(t => tok(t, true));
   if(onCell) svg.addEventListener('click', e => { const [sx, sy] = H.svgXY(svg, e, W, W); const x = Math.floor((sx - M) / C), y = Math.floor((sy - M) / C); if(x >= 0 && y >= 0 && x < n && y < n) onCell(x, y); });
   return svg;
@@ -111,12 +114,12 @@ H.register({
     const write = a => ctx.write({ac: {[r]: {[g.i]: a}}});
     if(g.stage === 'place'){
       const mine = g.actor === ctx.my;
-      if(!mine){ out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '상대가 놓는 중이에요'), H.timer(L.t0 + 180000)))); out.push(draw(g.n, toks)); return out; }
+      if(!mine){ out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '상대가 놓는 중이에요'), H.timer(L.t0 + 180000, 180000)))); out.push(draw(g.n, toks)); return out; }
       const cnt = c => toks.filter(t => t.c === c).length + L.stage.filter(t => t.c === c).length;
       const pal = h('div', {class:'cl-pal'});
       PAL.forEach((col, c) => pal.append(h('button', {type:'button', class:'cl-c' + (L.pc === c ? ' sel' : ''), style:{background:col, color: DARKTXT.has(c) ? '#111' : '#fff'}, disabled: cnt(c) >= 2, onclick: () => { L.pc = c; ctx.render(); }}, String(c + 1))));
       const canConfirm = L.stage.length === g.need && new Set(L.stage.map(t => t.c)).size === g.need;
-      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `내 차례 · 서로 다른 색 ${g.need}개를 놓으세요`), H.timer(L.t0 + 180000)), pal,
+      out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `내 차례 · 서로 다른 색 ${g.need}개를 놓으세요`), H.timer(L.t0 + 180000, 180000, true)), pal,
         H.note('색을 고르고 빈칸을 누르세요. 놓은 칸을 다시 누르면 취소돼요.'),
         H.row(H.btn('배치 확정', () => write({t:'place', cells: L.stage.map(t => [t.x, t.y, t.c])}), '', !canConfirm),
           g.i > 0 ? H.btn('불가능 선언', () => write({t:'claim'}), 'warn') : null)));
@@ -126,13 +129,13 @@ H.register({
         L.stage.push({x, y, c:L.pc}); ctx.render(); }));
       return out;
     }
-    if(g.prover !== ctx.my){ out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '불가능을 선언했어요. 상대가 증명하는 중'), H.timer(L.t0 + 300000)))); out.push(draw(g.n, toks)); return out; }
+    if(g.prover !== ctx.my){ out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '불가능을 선언했어요. 상대가 증명하는 중'), H.timer(L.t0 + 300000, 300000)))); out.push(draw(g.n, toks)); return out; }
     const colors = [...new Set(toks.map(t => t.c))].sort((a, b) => a - b);
     if(L.pc == null || !colors.includes(L.pc)) L.pc = colors[0];
     const err = proofErr(g.n, toks, L.paths);
     const pal = h('div', {class:'cl-pal'});
     colors.forEach(c => { const p = L.paths[c] || []; pal.append(h('button', {type:'button', class:'cl-c' + (L.pc === c ? ' sel' : ''), style:{background:PAL[c], color: DARKTXT.has(c) ? '#111' : '#fff'}, onclick: () => { L.pc = c; ctx.render(); }}, `${c + 1}${p.length ? '·' + p.length : ''}`)); });
-    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '상대가 불가능을 선언했어요. 경로를 그려 증명하세요'), H.timer(L.t0 + 300000)), pal,
+    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '상대가 불가능을 선언했어요. 경로를 그려 증명하세요'), H.timer(L.t0 + 300000, 300000, true)), pal,
       H.note('색을 고르고 그 색 칸부터 이어지는 칸을 차례로 누르세요. 마지막 칸을 다시 누르면 지워져요.'),
       h('p', {class:'msg ' + (err ? 'err' : 'ok')}, err || '모든 경로가 규칙에 맞아요.'),
       H.row(H.btn('증명 제출', () => write({t:'proof', paths: L.paths}), '', !!err), H.btn('이 색 지우기', () => { delete L.paths[L.pc]; ctx.render(); }, 'ghost sm'), H.btn('포기', () => write({t:'concede'}), 'ghost sm'))));

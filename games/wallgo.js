@@ -74,17 +74,21 @@ function replay(m, docs){
 H.wallTest = {replay, dests, regions, edgesAround, canWallAny};
 
 function draw(st, ctx, sel, dsts, edges, onCell, onEdge){
-  const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'벽바둑 판'});
-  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++) svg.append(S('rect', {x:M + x * C + 1, y:M + y * C + 1, width:C - 2, height:C - 2, rx:4, fill:'var(--cell)'}));
+  const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'벽바둑 판'}); H.defs(svg);
+  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++) svg.append(H.cell(M + x * C + 1, M + y * C + 1, C - 2, C - 2));
   (dsts || []).forEach(([x, y]) => svg.append(S('circle', {cx:M + x * C + C / 2, cy:M + y * C + C / 2, r:6, fill:'var(--accent)', opacity:.7})));
   st.walls.forEach(k => { const [t, xs, ys] = k.split(','), x = +xs, y = +ys;
-    if(t === 'v') svg.append(S('line', {class:'grow' + H.fresh('w' + k), x1:M + (x + 1) * C, y1:M + y * C + 2, x2:M + (x + 1) * C, y2:M + (y + 1) * C - 2, stroke:'#e9eef4', 'stroke-width':5, 'stroke-linecap':'round'}));
-    else svg.append(S('line', {class:'grow' + H.fresh('w' + k), x1:M + x * C + 2, y1:M + (y + 1) * C, x2:M + (x + 1) * C - 2, y2:M + (y + 1) * C, stroke:'#e9eef4', 'stroke-width':5, 'stroke-linecap':'round'})); });
+    const a = t === 'v' ? {x1:M + (x + 1) * C, y1:M + y * C + 2, x2:M + (x + 1) * C, y2:M + (y + 1) * C - 2} : {x1:M + x * C + 2, y1:M + (y + 1) * C, x2:M + (x + 1) * C - 2, y2:M + (y + 1) * C};
+    const wg = S('g', {class:'grow' + H.fresh('w' + k)});
+    wg.append(S('line', {x1:a.x1 + 1.5, y1:a.y1 + 2.5, x2:a.x2 + 1.5, y2:a.y2 + 2.5, stroke:'rgba(0,0,0,.45)', 'stroke-width':6, 'stroke-linecap':'round'}));
+    wg.append(S('line', {...a, stroke:'#c9d3de', 'stroke-width':6, 'stroke-linecap':'round'}));
+    wg.append(S('line', {...a, stroke:'#ffffff', 'stroke-width':2, 'stroke-linecap':'round', transform: t === 'v' ? 'translate(-1.2,0)' : 'translate(0,-1.2)'}));
+    svg.append(wg); });
   st.ps.forEach((p, i) => {
     const cx = M + p.x * C + C / 2, cy = M + p.y * C + C / 2, f = COL[p.o];
     const fr = 'drop' + H.fresh('p' + i + '@' + p.x + ',' + p.y);
-    if(p.t === 'c') svg.append(S('circle', {class:fr, cx, cy, r:13, fill:f, stroke: sel === i ? '#fff' : 'none', 'stroke-width':3}));
-    else svg.append(S('rect', {class:fr, x:cx - 12, y:cy - 12, width:24, height:24, rx:3, fill:f, stroke: sel === i ? '#fff' : 'none', 'stroke-width':3}));
+    if(p.t === 'c') svg.append(H.piece('circle', {cx, cy, r:13, fill:f, stroke: sel === i ? '#fff' : 'rgba(0,0,0,.35)', 'stroke-width': sel === i ? 3 : 1}, fr));
+    else svg.append(H.piece('rect', {x:cx - 12, y:cy - 12, width:24, height:24, rx:4, fill:f, stroke: sel === i ? '#fff' : 'rgba(0,0,0,.35)', 'stroke-width': sel === i ? 3 : 1}, fr));
   });
   if(st.last) svg.append(S('circle', {cx:M + st.last.x * C + C / 2, cy:M + st.last.y * C + C / 2, r:3, fill:'#0f141b'}));
   (edges || []).forEach(k => { const [t, xs, ys] = k.split(','), x = +xs, y = +ys;
@@ -129,7 +133,7 @@ H.register({
     if(myTurn && L.sel != null) dsts = dests(st.ps, st.walls, L.sel).filter(([x, y]) => !wallable || edgesAround(st.walls, x, y).length);
     if(myTurn && L.dest) edges = edgesAround(st.walls, L.dest[0], L.dest[1]);
     const head = myTurn ? (L.dest ? '벽을 세울 변을 누르세요' : L.sel != null ? '도착할 칸을 누르세요 (제자리도 가능)' : '움직일 내 말을 누르세요') : '상대 차례예요';
-    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, head), H.timer(L[tk] + 90000)), legend,
+    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, head), H.timer(L[tk] + 90000, 90000, myTurn)), legend,
       myTurn && L.dest && edges && !edges.length ? H.btn('벽 없이 끝내기 (세울 곳 없음)', () => writeAct({t:'move', p:L.sel, x:L.dest[0], y:L.dest[1], w:null})) : null,
       myTurn && (L.sel != null) ? H.btn('다시 고르기', () => { L.sel = null; L.dest = null; ctx.render(); }, 'ghost sm') : null));
     const showDest = L.dest ? [L.dest] : dsts;

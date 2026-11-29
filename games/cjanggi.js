@@ -78,12 +78,13 @@ H.cjTest = {series, targets, initial, anyMove};
 
 function draw(ps, sel, tg, onCell){
   const W = BW * C + 2 * M, Hh = BH * C + 2 * M;
-  const svg = S('svg', {viewBox:`0 0 ${W} ${Hh}`, class:'boardsvg', role:'img', 'aria-label':'카드 장기 판'});
-  for(let y = 0; y < BH; y++) for(let x = 0; x < BW; x++) svg.append(S('rect', {x:M + x * C + 1, y:M + y * C + 1, width:C - 2, height:C - 2, rx:5, fill: (x === 2 && (y === 0 || y === 5)) ? '#2c3a4e' : 'var(--cell)'}));
+  const svg = S('svg', {viewBox:`0 0 ${W} ${Hh}`, class:'boardsvg', role:'img', 'aria-label':'카드 장기 판'}); H.defs(svg);
+  for(let y = 0; y < BH; y++) for(let x = 0; x < BW; x++){ svg.append(H.cell(M + x * C + 1, M + y * C + 1, C - 2, C - 2)); if(x === 2 && (y === 0 || y === 5)) svg.append(S('rect', {x:M + x * C + 4, y:M + y * C + 4, width:C - 8, height:C - 8, rx:4, fill:'none', stroke: y === 5 ? COL.A : COL.B, 'stroke-width':1.5, 'stroke-dasharray':'3 3', opacity:.7})); }
   (tg || []).forEach(([x, y]) => svg.append(S('circle', {cx:M + x * C + C / 2, cy:M + y * C + C / 2, r:8, fill:'var(--accent)', opacity:.75})));
   ps.forEach((p, i) => { if(p.alive === false) return; const cx = M + p.x * C + C / 2, cy = M + p.y * C + C / 2;
-    svg.append(S('circle', {class:'drop' + H.fresh('c' + i + '@' + p.x + ',' + p.y), cx, cy, r: p.big ? 20 : 14, fill:COL[p.o], stroke: sel === i ? '#fff' : '#0006', 'stroke-width': sel === i ? 3 : 1}));
-    if(p.big) svg.append(S('text', {x:cx, y:cy + 6, 'text-anchor':'middle', 'font-size':17, 'font-weight':700, fill:'#0f141b'}, '왕')); });
+    const pg = H.piece('circle', {cx, cy, r: p.big ? 20 : 14, fill:COL[p.o], stroke: sel === i ? '#fff' : 'rgba(0,0,0,.4)', 'stroke-width': sel === i ? 3 : 1}, 'drop' + H.fresh('c' + i + '@' + p.x + ',' + p.y));
+    if(p.big) pg.append(S('text', {x:cx, y:cy + 6, 'text-anchor':'middle', 'font-size':17, 'font-weight':800, fill:'#0f141b'}, '왕'));
+    svg.append(pg); });
   if(onCell) svg.addEventListener('click', e => { const [sx, sy] = H.svgXY(svg, e, W, Hh); const x = Math.floor((sx - M) / C), y = Math.floor((sy - M) / C); if(inB(x, y)) onCell(x, y); });
   return svg;
 }
@@ -116,7 +117,7 @@ H.register({
       const sel = L[lk];
       if(!mine){
         L[lk + 't'] = L[lk + 't'] || H.now();
-        out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `카드 순서 정하기 (${n}장)`), H.timer(L[lk + 't'] + 180000)),
+        out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `카드 순서 정하기 (${n}장)`), H.timer(L[lk + 't'] + 180000, 180000, true)),
           h('div', {class:'cj-cards'}, ...CARDS.map(c => h('button', {type:'button', class:'cj-card' + (sel.includes(c) ? ' sel' : ''), onclick: () => { const j = sel.indexOf(c); if(j >= 0) sel.splice(j, 1); else if(sel.length < n) sel.push(c); ctx.render(); }}, CN[c]))),
           h('p', {}, '순서: ', sel.length ? sel.map((c, i) => `${i + 1}.${CN[c]}`).join('  ') : '카드를 쓸 순서대로 누르세요'),
           n === 4 ? H.note('첫 순환의 후공이라 4장만 골라요.') : null,
@@ -131,7 +132,7 @@ H.register({
     if(L.ti !== tk){ L.ti = tk; L.sel = null; }
     const nextOf = who => g.q[who][0];
     const cardsRow = who => h('div', {class:'cj-cards'}, ...g.usedNow[who].map(c => cardChip(c, 'used')), nextOf(who) ? cardChip(nextOf(who), who === g.actor ? 'cur' : 'sel') : null, ...Array(Math.max(0, g.q[who].length - 1)).fill(0).map(() => h('span', {class:'cj-card used'}, '?')));
-    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, myTurn ? `내 차례 · ${CN[g.card]} (${CD[g.card]})` : `상대 차례 · ${CN[g.card]}`), H.timer(L[tk] + 90000)),
+    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, myTurn ? `내 차례 · ${CN[g.card]} (${CD[g.card]})` : `상대 차례 · ${CN[g.card]}`), H.timer(L[tk] + 90000, 90000, myTurn)),
       h('p', {class:'muted small'}, '내 카드'), cardsRow(ctx.my), h('p', {class:'muted small'}, '상대 카드'), cardsRow(ctx.op),
       myTurn && !anyMove(g.ps, ctx.my, g.card) ? H.btn('움직일 수 없어요 · 패스', () => ctx.write({mv: {[k]: {[g.i]: {pass:true}}}})) : null));
     const tg = myTurn && L.sel != null ? targets(g.ps, L.sel, g.card) : null;

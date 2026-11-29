@@ -41,8 +41,9 @@ function draw(pz, edges, onEdge){
   const n = pz.n, C = 48, M = 14, W = n * C + 2 * M;
   const svg = S('svg', {viewBox:`0 0 ${W} ${W}`, class:'boardsvg', role:'img', 'aria-label':'울타리 퍼즐'});
   for(let y = 0; y < n; y++) for(let x = 0; x < n; x++){ const c = pz.clues[y * n + x]; if(c != null){ const k = cellEdges(x, y).filter(e => edges.has(e)).length; svg.append(S('text', {x:M + x * C + C / 2, y:M + y * C + C / 2 + 8, 'text-anchor':'middle', 'font-size':24, 'font-weight':700, fill: k > c ? '#ec6b5e' : k === c ? '#4cc38a' : '#e9eef4', 'font-family':'IBM Plex Mono, monospace'}, String(c))); } }
-  edges.forEach(e => { const [t, xs, ys] = e.split(','), x = +xs, y = +ys; svg.append(S('line', {x1:M + x * C, y1:M + y * C, x2:M + (t === 'h' ? x + 1 : x) * C, y2:M + (t === 'v' ? y + 1 : y) * C, stroke:'#f2b13a', 'stroke-width':6, 'stroke-linecap':'round'})); });
-  for(let y = 0; y <= n; y++) for(let x = 0; x <= n; x++) svg.append(S('circle', {cx:M + x * C, cy:M + y * C, r:3.5, fill:'#93a0b0'}));
+  edges.forEach(e => { const [t, xs, ys] = e.split(','), x = +xs, y = +ys, a = {x1:M + x * C, y1:M + y * C, x2:M + (t === 'h' ? x + 1 : x) * C, y2:M + (t === 'v' ? y + 1 : y) * C};
+    const g = S('g', {class:'grow' + H.fresh('e' + e)}); g.append(S('line', {x1:a.x1 + 1.5, y1:a.y1 + 2.5, x2:a.x2 + 1.5, y2:a.y2 + 2.5, stroke:'rgba(0,0,0,.45)', 'stroke-width':7, 'stroke-linecap':'round'})); g.append(S('line', {...a, stroke:'#f2b13a', 'stroke-width':7, 'stroke-linecap':'round'})); g.append(S('line', {...a, stroke:'#ffe3a3', 'stroke-width':2, 'stroke-linecap':'round', transform: t === 'h' ? 'translate(0,-1.5)' : 'translate(-1.5,0)'})); svg.append(g); });
+  for(let y = 0; y <= n; y++) for(let x = 0; x <= n; x++) svg.append(S('circle', {cx:M + x * C, cy:M + y * C, r:4.2, fill:'#c3cdd8', stroke:'rgba(0,0,0,.5)', 'stroke-width':1}));
   if(onEdge) svg.addEventListener('click', ev => {
     const [sx, sy] = H.svgXY(svg, ev, W, W), fx = (sx - M) / C, fy = (sy - M) / C;
     const gx = Math.round(fx), gy = Math.round(fy), dx = Math.abs(fx - gx), dy = Math.abs(fy - gy);

@@ -35,7 +35,7 @@ H.register({
     const L = ctx.L, p = sp.p, pz = L['pz' + p] || (L['pz' + p] = gen(`${ctx.code}|rects|${ctx.m}|${p}`, p));
     const grid = h('div', {class:'rc-grid', style:{gridTemplateColumns:`repeat(${pz.n},minmax(0,1fr))`}});
     pz.g.forEach(row => row.forEach(v => grid.append(h('div', {class:'rc-c' + (v ? '' : ' z')}, v ? String(v) : ''))));
-    const head = H.panel(h('div', {class:'split'}, h('h2', {}, `목표 합 ${pz.T}`), H.timer(sp.deadline)), H.note(ctx.opp.gu && ctx.opp.gu[p] ? '상대는 이 문제에서 탈락했어요.' : ''));
+    const head = H.panel(h('div', {class:'split'}, h('h2', {}, `목표 합 ${pz.T}`), H.timer(sp.deadline, 300000, !(ctx.me.gu && ctx.me.gu[p]))), H.note(ctx.opp.gu && ctx.opp.gu[p] ? '상대는 이 문제에서 탈락했어요.' : ''));
     out.push(head, grid);
     if(ctx.me.gu && ctx.me.gu[p]){ out.push(H.panel(h('p', {}, '이번 문제는 탈락이에요. 상대 결과를 기다려요.'))); return out; }
     const bk = 'buzz' + p;
@@ -43,7 +43,7 @@ H.register({
     const inp = h('input', {type:'number', class:'num', id:'rc-ans', inputmode:'numeric', min:'0', 'aria-label':'개수'}); inp.value = L.v ?? ''; inp.addEventListener('input', () => L.v = inp.value);
     const submit = () => { const v = parseInt(L.v, 10); if(!H.isInt(v)) return; L.v = ''; if(v === pz.ans) ctx.write({done: {[p]: H.now()}}); else { ctx.write({gu: {[p]: H.now()}}); ctx.msg(`${v}개가 아니었어요. 이 문제는 탈락이에요.`, 'err'); } };
     inp.addEventListener('keydown', e => { if(e.key === 'Enter') submit(); });
-    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '몇 개일까요?'), H.timer(L[bk])), H.row(inp, h('span', {}, '개'), H.btn('답하기', submit))));
+    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '몇 개일까요?'), H.timer(L[bk], 10000, true)), H.row(inp, h('span', {}, '개'), H.btn('답하기', submit))));
     return out;
   },
   tick(ctx){

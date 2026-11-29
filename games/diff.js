@@ -69,11 +69,11 @@ H.register({
     if(tl.gap){ const lr = tl.rounds[tl.rounds.length - 1]; out.push(H.panel(h('h2', {}, `${lr.r}라운드: 나 ${lr.res[ctx.my]}개 · 상대 ${lr.res[ctx.op]}개`), h('p', {class:'muted'}, '다음 그림까지 ', H.timer(tl.next)), scene(lr.pz.b, null, null, new Set(lr.pz.idx)))); return out; }
     const now = H.now();
     if(now < tl.rs){ out.push(H.panel(h('h2', {}, '곧 시작'), H.timer(tl.rs))); return out; }
-    if(now < tl.ms){ out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '외우세요!'), H.timer(tl.ms))), h('div', {class:'panel'}, scene(tl.pz.a))); return out; }
+    if(now < tl.ms){ out.push(H.panel(h('div', {class:'split'}, h('h2', {}, '외우세요!'), H.timer(tl.ms, MEMO, true))), h('div', {class:'panel'}, scene(tl.pz.a))); return out; }
     if(now < tl.bs){ out.push(H.panel(h('h2', {}, '잠깐 기다리세요'), H.timer(tl.bs))); return out; }
     const r = tl.r, sk = 'sel' + r; L[sk] = L[sk] || [];
-    if(vSub(ctx.me.sub && ctx.me.sub[r])){ out.push(H.panel(h('h2', {}, '제출했어요'), h('p', {class:'muted'}, '상대가 끝나거나 시간이 지나면 결과가 나와요.'), H.timer(tl.se))); return out; }
-    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `달라진 곳을 찾으세요 (${L[sk].length} / ${CH})`), H.timer(tl.se)), H.btn('제출', () => ctx.write({sub: {[r]: {c:[...L[sk]], t:H.now()}}}))));
+    if(vSub(ctx.me.sub && ctx.me.sub[r])){ out.push(H.panel(h('h2', {}, '제출했어요'), h('p', {class:'muted'}, '상대가 끝나거나 시간이 지나면 결과가 나와요.'), H.timer(tl.se, SEARCH))); return out; }
+    out.push(H.panel(h('div', {class:'split'}, h('h2', {}, `달라진 곳을 찾으세요 (${L[sk].length} / ${CH})`), H.timer(tl.se, SEARCH, true)), H.btn('제출', () => ctx.write({sub: {[r]: {c:[...L[sk]], t:H.now()}}}))));
     out.push(h('div', {class:'panel'}, scene(tl.pz.b, L[sk], i => { const k = L[sk].indexOf(i); if(k >= 0) L[sk].splice(k, 1); else if(L[sk].length < CH) L[sk].push(i); ctx.render(); })));
     return out;
   },
